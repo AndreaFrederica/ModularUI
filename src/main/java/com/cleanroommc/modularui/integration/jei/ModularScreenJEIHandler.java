@@ -3,6 +3,7 @@ package com.cleanroommc.modularui.integration.jei;
 import com.cleanroommc.modularui.api.IMuiScreen;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.integration.recipeviewer.RecipeViewerIngredientProvider;
+import com.cleanroommc.modularui.screen.ModularScreen;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -59,7 +60,12 @@ public class ModularScreenJEIHandler<T extends GuiScreen & IMuiScreen> implement
     @Nullable
     @Override
     public IGuiProperties apply(@NotNull T guiScreen) {
-        return guiScreen.getScreen().getContext().getRecipeViewerSettings().isEnabled(guiScreen.getScreen()) ? new ModularUIProperties(guiScreen) : null;
+        ModularScreen screen = guiScreen.getScreen();
+        // An input event can still reference a screen that closed during dispatch.
+        if (screen.getPanelManager().isDisposed() || !screen.getContext().getRecipeViewerSettings().isEnabled(screen)) {
+            return null;
+        }
+        return new ModularUIProperties(guiScreen);
     }
 
     public static class ContainerScreen<T extends GuiContainer & IMuiScreen> extends ModularScreenJEIHandler<T> implements IAdvancedGuiHandler<T> {
