@@ -19,6 +19,7 @@ import java.util.function.Predicate;
         name = ModularUI.NAME,
         version = ModularUI.VERSION,
         acceptedMinecraftVersions = "[1.12,)",
+        guiFactory = "com.cleanroommc.modularui.ModularUIConfigGuiFactory",
         dependencies = "required-after:mixinbooter@[8.0,);" +
                 "before:bogosorter@[1.6.1,);" +
                 "after-client:neverenoughanimations@[1.0.6,)")

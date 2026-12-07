@@ -26,6 +26,15 @@ dependencies {
     embed2('org.joml:joml:1.10.8') { transitive = false }
     embedSources("org.joml:joml:1.10.8:sources") { transitive = false }
 
+    // ModernConfig embedded backends (downgraded to Java 8 & relocated to cc.sirrus.modernconfig.internal.*)
+    modernConfigRaw 'com.electronwill.night-config:core:3.8.3'
+    modernConfigRaw 'com.electronwill.night-config:toml:3.8.3'
+    modernConfigRaw 'de.marhali:json5-java:3.0.0'
+    jvmdgTool 'xyz.wagyourtail.jvmdowngrader:jvmdowngrader:1.3.5'
+    jvmdgDowngradedApi('xyz.wagyourtail.jvmdowngrader:jvmdowngrader-java-api:1.3.5:downgraded-8') {
+        transitive = false
+    }
+
     // lombok for evalex
     compileOnly("org.projectlombok:lombok:1.18.42")
     annotationProcessor("org.projectlombok:lombok:1.18.42")

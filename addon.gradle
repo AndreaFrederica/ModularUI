@@ -1,10 +1,75 @@
+def shadowJarClass = Class.forName(
+        'com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar',
+        true,
+        project.buildscript.classLoader
+)
+
 configurations {
     embed2
     implementation.extendsFrom(embed2)
     embedSources
+    modernConfigRaw
+    jvmdgTool
+    jvmdgDowngradedApi
+}
+
+def modernConfigBuildDir = layout.buildDirectory.dir('modernconfig')
+def modernConfigRawJar = modernConfigBuildDir.map { it.file('modernconfig-raw.jar') }
+def modernConfigDowngradedJar = modernConfigBuildDir.map { it.file('modernconfig-downgraded.jar') }
+def modernConfigRelocatedJar = modernConfigBuildDir.map { it.file('modernconfig-deps.jar') }
+
+def packageModernConfigRaw = tasks.register('packageModernConfigRaw', shadowJarClass) {
+    configurations = [project.configurations.modernConfigRaw]
+    archiveFileName.set('modernconfig-raw.jar')
+    destinationDirectory.set(modernConfigBuildDir)
+    exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'META-INF/versions/**', 'module-info.class'
+    mergeServiceFiles()
+}
+
+def downgradeModernConfigDeps = tasks.register('downgradeModernConfigDeps', JavaExec) {
+    dependsOn packageModernConfigRaw
+    inputs.file(modernConfigRawJar)
+    inputs.files(project.configurations.jvmdgDowngradedApi)
+    outputs.file(modernConfigDowngradedJar)
+    classpath = project.configurations.jvmdgTool
+    mainClass.set('xyz.wagyourtail.jvmdg.cli.Main')
+    doFirst {
+        def apiJar = project.configurations.jvmdgDowngradedApi.singleFile
+        args = [
+                '--classVersion', '52',
+                '--noColor',
+                '--api', apiJar.absolutePath,
+                'downgrade',
+                '--target', modernConfigRawJar.get().asFile.absolutePath, '-',
+                'shade',
+                '--prefix', 'cc/sirrus/modernconfig/internal/jvmdg',
+                '--downgradedApi', apiJar.absolutePath,
+                '--target', '-', modernConfigDowngradedJar.get().asFile.absolutePath
+        ]
+    }
+}
+
+def relocateModernConfigDeps = tasks.register('relocateModernConfigDeps', shadowJarClass) {
+    dependsOn downgradeModernConfigDeps
+    from(modernConfigDowngradedJar.map { zipTree(it.asFile) })
+    archiveFileName.set('modernconfig-deps.jar')
+    destinationDirectory.set(modernConfigBuildDir)
+    relocate 'com.electronwill.nightconfig', 'cc.sirrus.modernconfig.internal.nightconfig'
+    relocate 'de.marhali.json5', 'cc.sirrus.modernconfig.internal.json5'
+    exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+            'META-INF/versions/**', 'module-info.class'
+    mergeServiceFiles()
+}
+
+dependencies {
+    implementation files(modernConfigRelocatedJar) {
+        builtBy relocateModernConfigDeps
+    }
 }
 
 jar {
+    dependsOn relocateModernConfigDeps
     from provider {
         configurations.embed2.collect {
             println it
@@ -13,6 +78,10 @@ jar {
     }, {
         exclude 'META-INF', 'META-INF/**', 'about*.html'
         exclude 'module-info.class'
+    }
+    from(modernConfigRelocatedJar.map { zipTree(it.asFile) }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+                'META-INF/versions/**', 'module-info.class'
     }
 }
 

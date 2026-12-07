@@ -32,6 +32,7 @@ import net.minecraftforge.registries.IForgeRegistry;
 public class CommonProxy {
 
     void preInit(FMLPreInitializationEvent event) {
+        ModularUIConfig.load();
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new GuiManager());
 
@@ -70,7 +71,7 @@ public class CommonProxy {
     @SubscribeEvent
     public void onConfigChange(ConfigChangedEvent.OnConfigChangedEvent event) {
         if (event.getModID().equals(ModularUI.ID)) {
-            ConfigManager.sync(ModularUI.ID, Config.Type.INSTANCE);
+            ModularUIConfig.syncFromFile();
         }
     }
 

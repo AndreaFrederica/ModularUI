@@ -1,5 +1,9 @@
 // Add any additional repositories for your dependencies here
 
 repositories {
-
+    mavenCentral()
+    maven {
+        name = 'Wagyourtail'
+        url = 'https://maven.wagyourtail.xyz/releases'
+    }
 }
