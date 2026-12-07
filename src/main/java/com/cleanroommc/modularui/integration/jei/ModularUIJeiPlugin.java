@@ -1,5 +1,6 @@
 package com.cleanroommc.modularui.integration.jei;
 
+import com.cleanroommc.modularui.core.LateMixins;
 import com.cleanroommc.modularui.core.mixins.late.jei.GhostIngredientDragManagerAccessor;
 import com.cleanroommc.modularui.core.mixins.late.jei.IngredientListOverlayAccessor;
 import com.cleanroommc.modularui.integration.recipeviewer.RecipeViewerGhostIngredientSlot;
@@ -40,7 +41,9 @@ public class ModularUIJeiPlugin implements IModPlugin {
         return runtime;
     }
 
+    @Nullable
     public static GhostIngredientDragManager getGhostDragManager() {
+        if (!LateMixins.isJeiMixinEnabled() || runtime == null) return null;
         return ((IngredientListOverlayAccessor) runtime.getIngredientListOverlay()).getGhostIngredientDragManager();
     }
 
@@ -59,7 +62,9 @@ public class ModularUIJeiPlugin implements IModPlugin {
 
     @Nullable
     public static GhostIngredientDrag<?> getGhostDrag() {
-        return ((GhostIngredientDragManagerAccessor) getGhostDragManager()).getGhostIngredientDrag();
+        GhostIngredientDragManager manager = getGhostDragManager();
+        if (manager == null) return null;
+        return ((GhostIngredientDragManagerAccessor) manager).getGhostIngredientDrag();
     }
 
     @Nullable
@@ -70,7 +75,9 @@ public class ModularUIJeiPlugin implements IModPlugin {
 
     @Nullable
     public static Object getHoverdObject() {
-        return ((GhostIngredientDragManagerAccessor) getGhostDragManager()).getHoveredIngredient();
+        GhostIngredientDragManager manager = getGhostDragManager();
+        if (manager == null) return null;
+        return ((GhostIngredientDragManagerAccessor) manager).getHoveredIngredient();
     }
 
     public static boolean hasDraggingGhostIngredient() {
