@@ -407,7 +407,10 @@ public class ModularPanel extends ParentWidget<ModularPanel> implements IViewpor
         // try inserting ghost ingredient
         for (LocatedWidget widget : this.hovering) {
             if (widget.getElement() instanceof RecipeViewerGhostIngredientSlot<?> ghostSlot && RecipeViewerGhostIngredientSlot.insertGhostIngredient(drag, ghostSlot)) {
-                ModularUIJeiPlugin.getGhostDragManager().stopDrag();
+                var dragManager = ModularUIJeiPlugin.getGhostDragManager();
+                if (dragManager != null) {
+                    dragManager.stopDrag();
+                }
                 this.mouse.pressed(widget, mouseButton);
                 this.mouse.doRelease = false;
                 getContext().removeFocus();

@@ -66,21 +66,18 @@ class InternalWidgetTree {
 
         boolean canBeSeen = parent.canBeSeen(context);
 
-        // apply transformations to opengl
-        GlStateManager.pushMatrix();
-        context.applyToOpenGl();
-
         if (canBeSeen) {
+            // apply transformations to opengl
+            GlStateManager.pushMatrix();
+            context.applyToOpenGl();
             // draw widget
             GlStateManager.color(1f, 1f, 1f, alpha);
             WidgetThemeEntry<?> widgetTheme = parent.getWidgetTheme(parent.getPanel().getTheme());
             if (drawBackground) parent.drawBackground(context, widgetTheme);
             parent.draw(context, widgetTheme);
             parent.drawOverlay(context, widgetTheme);
-        }
 
-        if (viewport != null) {
-            if (canBeSeen) {
+            if (viewport != null) {
                 // draw viewport without children transformation
                 GlStateManager.color(1f, 1f, 1f, alpha);
                 viewport.preDraw(context, false);
@@ -92,14 +89,14 @@ class InternalWidgetTree {
                 GlStateManager.pushMatrix();
                 context.applyToOpenGl();
                 viewport.preDraw(context, true);
-            } else {
-                // only transform stack
-                context.pushViewport(viewport, parent.getArea());
-                viewport.transformChildren(context);
             }
+            // remove all opengl transformations
+            GlStateManager.popMatrix();
+        } else if (viewport != null) {
+            // only transform stack
+            context.pushViewport(viewport, parent.getArea());
+            viewport.transformChildren(context);
         }
-        // remove all opengl transformations
-        GlStateManager.popMatrix();
 
         // render all children if there are any
         List<IWidget> children = parent.getChildren();
@@ -168,13 +165,16 @@ class InternalWidgetTree {
     }
 
     static void drawTreeForeground(IWidget parent, ModularGuiContext context) {
+        if (!parent.isEnabled()) return;
         IViewport viewport = parent instanceof IViewport viewport1 ? viewport1 : null;
         context.pushMatrix();
         parent.transform(context);
 
-        GlStateManager.color(1, 1, 1, 1);
-        GlStateManager.enableBlend();
-        parent.drawForeground(context);
+        if (parent.canBeSeen(context)) {
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.enableBlend();
+            parent.drawForeground(context);
+        }
 
         List<IWidget> children = parent.getChildren();
         if (!children.isEmpty()) {
