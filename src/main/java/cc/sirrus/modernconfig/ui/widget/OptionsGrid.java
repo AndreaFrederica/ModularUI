@@ -32,6 +32,10 @@ public class OptionsGrid extends ParentWidget<OptionsGrid> implements ILayoutWid
         this.expandItems = expandItems;
     }
 
+    public static OptionsGrid settings(boolean sodium) {
+        return new OptionsGrid(sodium ? 0 : 240, sodium ? 18 : 26, sodium ? 0 : 6, true).filterBySearch(true);
+    }
+
     public OptionsGrid filterBySearch(boolean filterBySearch) {
         this.filterBySearch = filterBySearch;
         return this;
@@ -286,6 +290,7 @@ public class OptionsGrid extends ParentWidget<OptionsGrid> implements ILayoutWid
     }
 
     private int columns(int width) {
+        if (itemWidth <= 0) return 1;
         return Math.max(1, (Math.max(0, width) + gap) / (itemWidth + gap));
     }
 }

@@ -1,19 +1,19 @@
 package cc.sirrus.modernconfig.ui.widget;
 
-import com.cleanroommc.modularui.api.navigation.NavigationAction;
-import com.cleanroommc.modularui.api.navigation.NavigationInfo;
-import com.cleanroommc.modularui.api.navigation.NavigationRole;
-import com.cleanroommc.modularui.api.widget.IWidget;
-import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Platform;
-import com.cleanroommc.modularui.widget.AbstractScrollWidget;
-import com.cleanroommc.modularui.widget.sizer.Area;
-import com.cleanroommc.modularui.widget.sizer.AreaResizer;
+import com.cleanroommc.modularui.drawable.Rectangle;
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.menu.ContextMenuButton;
 import com.cleanroommc.modularui.widgets.menu.Menu;
+import com.cleanroommc.modularui.widget.AbstractScrollWidget;
+import com.cleanroommc.modularui.widget.sizer.Area;
+import com.cleanroommc.modularui.widget.sizer.AreaResizer;
+import com.cleanroommc.modularui.api.navigation.NavigationAction;
+import com.cleanroommc.modularui.api.navigation.NavigationInfo;
+import com.cleanroommc.modularui.api.navigation.NavigationRole;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 
@@ -25,6 +25,9 @@ import java.util.function.Supplier;
 
 /** Dropdown option row supporting regular label/value and compact value-only presentation. */
 public class OptionDropdown extends ContextMenuButton<OptionDropdown> {
+    // Match modernconfig_legacy.json: one translucent panel layer, transparent rows and the
+    // same translucent gray hover used by the rest of the settings buttons. Stacking opaque
+    // row backgrounds over the menu used to make the popup look like a foreign solid panel.
     private static final int MENU_BACKGROUND = 0xC8000000;
     private static final int OPTION_BACKGROUND = 0x00000000;
     private static final int OPTION_HOVER_BACKGROUND = 0xB8333333;
@@ -40,8 +43,8 @@ public class OptionDropdown extends ContextMenuButton<OptionDropdown> {
     private int openedScrollY;
 
     public OptionDropdown(String name, Supplier<String> label, Supplier<String> getter,
-                          Consumer<String> setter, Iterable<String> values,
-                          Function<String, String> display, boolean compact) {
+                             Consumer<String> setter, Iterable<String> values,
+                             Function<String, String> display, boolean compact) {
         super(name);
         this.label = label;
         this.getter = getter;
@@ -57,12 +60,17 @@ public class OptionDropdown extends ContextMenuButton<OptionDropdown> {
                 .build());
         SettingsSearch.register(this, label, name, "dropdown");
         requiresClick();
+        // We provide the menu's relative anchor ourselves because ModularUI's widget Area does
+        // not contain the render-time translation applied by ancestor scroll widgets.
         openCustom();
     }
 
     @Override
     public void openMenu(boolean soft) {
         if (!isOpen()) {
+            // A closed Menu has already belonged to a temporary MenuPanel. Reusing that widget
+            // tree leaves stale resizer parent/state in ModularUI 3.1.6, which can make the
+            // popup background shrink while its rows retain the old dropdown width.
             setMenu(createFreshMenu());
         }
         super.openMenu(soft);
@@ -108,6 +116,10 @@ public class OptionDropdown extends ContextMenuButton<OptionDropdown> {
         } else {
             menu.topRel(1f);
         }
+        // Keep ModularUI's native relative layout. Supplying screen coordinates here is wrong:
+        // MenuPanel adds its owning panel's origin, which doubled the X offset on wide screens.
+        // A virtual source Area preserves that origin handling and only adds the missing scroll
+        // transform.
         menu.resizer().relative(new AreaResizer(anchor));
         return menu;
     }
@@ -156,7 +168,11 @@ public class OptionDropdown extends ContextMenuButton<OptionDropdown> {
         String value = display.apply(getter.get());
         if (compact) drawCompactValue(minecraft, value, width, y);
         else drawLabelAndValue(minecraft, value, width, y);
-        drawArrow(width, height);
+        if (!compact && SettingsTheme.isSodium(context)) {
+            minecraft.fontRenderer.drawString(">", width - 12, y, 0xFFFFFF);
+        } else {
+            drawArrow(width, height);
+        }
     }
 
     private void drawCompactValue(Minecraft minecraft, String value, int width, int y) {

@@ -1,26 +1,29 @@
 package cc.sirrus.modernconfig.ui.widget;
 
-import com.cleanroommc.modularui.api.navigation.NavigationAction;
-import com.cleanroommc.modularui.api.navigation.NavigationAxis;
-import com.cleanroommc.modularui.api.navigation.NavigationInfo;
-import com.cleanroommc.modularui.api.navigation.NavigationRole;
+import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.api.widget.IFocusedWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
-import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Platform;
 import com.cleanroommc.modularui.widgets.SliderWidget;
+import com.cleanroommc.modularui.api.navigation.NavigationAction;
+import com.cleanroommc.modularui.api.navigation.NavigationAxis;
+import com.cleanroommc.modularui.api.navigation.NavigationInfo;
+import com.cleanroommc.modularui.api.navigation.NavigationRole;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+
 import org.jetbrains.annotations.NotNull;
 import org.lwjgl.input.Keyboard;
 
 import java.math.BigDecimal;
 import java.util.function.Supplier;
 
-/** Compact decimal slider with inline click-to-type numeric editing. */
+/**
+ * Compact decimal slider using the same panel, hover and typography treatment as NFR dropdowns.
+ */
 public class DecimalSlider extends SliderWidget implements IFocusedWidget {
     private static final Rectangle TRACK = new Rectangle().color(0xFF475569);
     private static final Rectangle FILL = new Rectangle().color(0xFF00AEB8);
@@ -50,6 +53,15 @@ public class DecimalSlider extends SliderWidget implements IFocusedWidget {
 
     @Override
     public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (SettingsTheme.isSodium(context)) {
+            Gui.drawRect(0, 0, getArea().w(), getArea().h(), isHovering() ? 0xA0313540 : 0x58000000);
+            if (isHovering() && !editing) {
+                int pos = Math.max(4, Math.min(getArea().w() - 4, valueToPos(getSliderValue())));
+                Gui.drawRect(4, getArea().h() - 2, getArea().w() - 4, getArea().h() - 1, 0xFFAAAAAA);
+                Gui.drawRect(4, getArea().h() - 2, pos, getArea().h() - 1, SettingsTheme.ACCENT);
+            }
+            return;
+        }
         super.drawBackground(context, theme);
         int width = Math.max(0, getArea().w() - 8);
         int y = Math.max(0, getArea().h() - 5);
@@ -63,16 +75,17 @@ public class DecimalSlider extends SliderWidget implements IFocusedWidget {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         int pos = Math.max(4, Math.min(getArea().w() - 4, valueToPos(getSliderValue())));
-        HANDLE.draw(context, pos - 2, Math.max(0, getArea().h() - 8), 5, 8, theme.getTheme());
+        boolean sodium = SettingsTheme.isSodium(context);
+        if (!sodium) HANDLE.draw(context, pos - 2, Math.max(0, getArea().h() - 8), 5, 8, theme.getTheme());
         Platform.setupDrawFont();
         Minecraft mc = Minecraft.getMinecraft();
-        int y = Math.max(0, (getArea().h() - mc.fontRenderer.FONT_HEIGHT) / 2 - 2);
+        int y = textBaseline();
         String left = mc.fontRenderer.trimStringToWidth(label.get(), Math.max(1, getArea().w() / 2 - 8));
         String right = editing ? editValue : displayValue.get();
         int valueLeft = valueAreaLeft(right);
         if (editing) {
             Gui.drawRect(valueLeft, 2, getArea().w() - 3,
-                    Math.min(getArea().h() - 7, y + mc.fontRenderer.FONT_HEIGHT + 2), 0xA0182733);
+                    Math.min(getArea().h() - (sodium ? 1 : 7), y + mc.fontRenderer.FONT_HEIGHT + 2), 0xA0182733);
         }
         mc.fontRenderer.drawString(left, 4, y, 0xFFFFFF);
         int rightX = Math.max(valueLeft + 3,
@@ -181,7 +194,9 @@ public class DecimalSlider extends SliderWidget implements IFocusedWidget {
     }
 
     @Override
-    public void onFocus(ModularGuiContext context) {}
+    public void onFocus(ModularGuiContext context) {
+        // Mouse clicks in the track may focus the slider for keyboard navigation without editing.
+    }
 
     @Override
     public void onRemoveFocus(ModularGuiContext context) {
@@ -204,7 +219,9 @@ public class DecimalSlider extends SliderWidget implements IFocusedWidget {
         try {
             double parsed = Double.parseDouble(editValue.trim());
             if (Double.isFinite(parsed)) setValue(parsed, true);
-        } catch (NumberFormatException ignored) {}
+        } catch (NumberFormatException ignored) {
+            // Invalid or incomplete input leaves the previous slider value unchanged.
+        }
     }
 
     private void insert(String text) {
@@ -240,7 +257,8 @@ public class DecimalSlider extends SliderWidget implements IFocusedWidget {
 
     private int textBaseline() {
         Minecraft mc = Minecraft.getMinecraft();
-        return Math.max(0, (getArea().h() - mc.fontRenderer.FONT_HEIGHT) / 2 - 2);
+        boolean sodium = SettingsTheme.isSodium(getContext());
+        return Math.max(0, (getArea().h() - mc.fontRenderer.FONT_HEIGHT) / 2 - (sodium ? 0 : 2));
     }
 
     private static boolean isNumberCharacter(char character) {

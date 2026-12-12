@@ -77,7 +77,11 @@ public class VerticalScrollData extends ScrollData {
         int y = 0;
         int w = getThickness();
         int h = area.height;
-        GuiDraw.drawRect(x, y, w, h, area.getScrollBarBackgroundColor());
+        boolean outlined = w >= 3 && cc.sirrus.modernconfig.ui.widget.SettingsTheme.isSodium(context);
+        if (outlined) {
+            GuiDraw.drawRect(x, y, w, h, 0xCDC9CDD0);
+            GuiDraw.drawRect(x + 1, y + 1, w - 2, h - 2, 0xE5101010);
+        } else GuiDraw.drawRect(x, y, w, h, area.getScrollBarBackgroundColor());
 
         y = getScrollBarStart(area, l, isOtherActive);
         ScrollData data2 = getOtherScrollData(area);
@@ -85,7 +89,8 @@ public class VerticalScrollData extends ScrollData {
             y += data2.getThickness();
         }
         h = l;
-        drawScrollBar(context, x, y, w, h, widgetTheme, texture);
+        if (outlined) GuiDraw.drawRect(x + 1, y + 1, w - 2, Math.max(1, h - 2), 0xFFE3E6E8);
+        else drawScrollBar(context, x, y, w, h, widgetTheme, texture);
     }
 
     @Override

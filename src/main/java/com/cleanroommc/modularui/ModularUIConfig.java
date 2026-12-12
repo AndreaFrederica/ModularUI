@@ -23,6 +23,17 @@ import java.util.Map;
  */
 public class ModularUIConfig {
 
+    public enum SettingsStyle { SODIUM, LEGACY }
+    public static SettingsStyle settingsStyle = SettingsStyle.SODIUM;
+
+    public static synchronized void setSettingsStyle(SettingsStyle style) {
+        ConfigFile target = file();
+        if (settingsStyle == style) return;
+        target.set("general.settingsTheme", style);
+        target.save();
+        settingsStyle = style;
+    }
+
     public static int defaultScrollSpeed = 30;
     public static boolean smoothProgressBar = false;
     public static RichTooltip.Pos tooltipPos = RichTooltip.Pos.NEXT_TO_MOUSE;
@@ -34,8 +45,10 @@ public class ModularUIConfig {
     public static boolean replaceVanillaTooltips = false;
     public static String modNameFormat = "§9§o";
 
-    private static final ConfigSchema SCHEMA = ConfigSchema.builder(ModularUI.ID, "ModularUI Settings")
-            .category("general", "General")
+    private static final ConfigSchema SCHEMA = ConfigSchema.builder(ModularUI.ID, "modularui.config.title")
+            .category("general", "modularui.config.general")
+            .enumOption("general.settingsTheme", SettingsStyle.class, SettingsStyle.SODIUM,
+                    "Appearance of ModernConfig settings screens.", "modernconfig.theme", false)
             .intOption("general.defaultScrollSpeed", 30, 1, 100,
                     "Amount of pixels scrolled.", "modularui.config.defaultScrollSpeed", false)
             .boolOption("general.smoothProgressBar", false,
@@ -47,13 +60,13 @@ public class ModularUIConfig {
             .boolOption("general.useDarkThemeByDefault", false,
                     "If true and not specified otherwise, screens try to use the 'vanilla_dark' theme.", "modularui.config.useDarkThemeByDefault", false)
             .endCategory()
-            .category("tooltip", "Tooltips")
+            .category("tooltip", "modularui.config.tooltip")
             .boolOption("tooltip.replaceVanillaTooltips", false,
                     "If true, vanilla tooltips are replaced with ModularUI's RichTooltip.", "modularui.config.replaceVanillaTooltips", false)
             .stringOption("tooltip.modNameFormat", "§9§o",
                     "The format prefix of the mod name tooltip line. Default (Blue and Italic): §9§o", "modularui.config.modNameFormat", false)
             .endCategory()
-            .category("debug", "Debug & Testing")
+            .category("debug", "modularui.config.debug")
             .boolOption("debug.guiDebugMode", FMLLaunchHandler.isDeobfuscatedEnvironment(),
                     "If true, widget outlines and widget information are drawn.", "modularui.config.guiDebugMode", false)
             .boolOption("debug.enableTestGuis", FMLLaunchHandler.isDeobfuscatedEnvironment(),
@@ -93,6 +106,7 @@ public class ModularUIConfig {
     public static synchronized void syncFromFile() {
         if (file == null) return;
         defaultScrollSpeed = file.getInt("general.defaultScrollSpeed", 30, 1, 100);
+        settingsStyle = file.getEnum("general.settingsTheme", SettingsStyle.class, SettingsStyle.SODIUM);
         smoothProgressBar = file.getBoolean("general.smoothProgressBar", false);
         tooltipPos = file.getEnum("general.tooltipPos", RichTooltip.Pos.class, RichTooltip.Pos.NEXT_TO_MOUSE);
         escRestoreLastText = file.getBoolean("general.escRestoreLastText", false);
@@ -106,6 +120,7 @@ public class ModularUIConfig {
 
     public static synchronized void save() {
         ConfigFile f = file();
+        f.set("general.settingsTheme", settingsStyle);
         f.set("general.defaultScrollSpeed", defaultScrollSpeed);
         f.set("general.smoothProgressBar", smoothProgressBar);
         f.set("general.tooltipPos", tooltipPos);

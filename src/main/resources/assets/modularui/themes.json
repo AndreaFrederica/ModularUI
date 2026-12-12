@@ -2,6 +2,8 @@
   "vanilla": "modularui:vanilla",
   "vanilla_dark": "modularui:vanilla_dark",
   "modularui.context_menu": "modularui:context_menu",
+  "modernconfig_legacy": "modularui:modernconfig_legacy",
+  "modernconfig_sodium": "modularui:modernconfig_sodium",
   "screens": {
     "modularui:test": "vanilla_dark"
   }

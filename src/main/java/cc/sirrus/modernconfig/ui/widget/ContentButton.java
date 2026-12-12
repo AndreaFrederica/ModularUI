@@ -14,6 +14,8 @@ public class ContentButton extends TextButton {
         this.content = content;
     }
 
+    @Override protected int rightInset() { return 22; }
+
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         super.draw(context, widgetTheme);

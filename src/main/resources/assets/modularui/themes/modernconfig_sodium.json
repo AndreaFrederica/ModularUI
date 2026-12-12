@@ -1,0 +1,16 @@
+{
+  "parent": "modernconfig_legacy",
+  "override": true,
+  "panel": { "background": "none" },
+  "button": { "background": { "type": "rectangle", "color": "#58000000" } },
+  "button:hover": { "background": { "type": "rectangle", "color": "#A0313540" } },
+  "textField": {
+    "background": { "type": "rectangle", "color": "#98000000" },
+    "markedColor": "#FFE294A7",
+    "hintColor": "#FFB0B4C0"
+  },
+  "scrollbar": {
+    "background": { "type": "rectangle", "color": "#90000000" },
+    "color": "#FFCCCCCC"
+  }
+}

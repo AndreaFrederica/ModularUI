@@ -18,9 +18,12 @@ import cc.sirrus.modernconfig.ui.widget.OptionsGrid;
 import cc.sirrus.modernconfig.ui.widget.ScrollablePane;
 import cc.sirrus.modernconfig.ui.widget.SectionDivider;
 import cc.sirrus.modernconfig.ui.widget.SettingsLayout;
+import cc.sirrus.modernconfig.ui.widget.SettingsActions;
+import cc.sirrus.modernconfig.ui.widget.SettingsFrame;
+import cc.sirrus.modernconfig.ui.widget.SettingsTheme;
+import cc.sirrus.modernconfig.ui.widget.SettingsTabs;
 import cc.sirrus.modernconfig.ui.widget.SettingsSearch;
 import cc.sirrus.modernconfig.ui.widget.StringValue;
-import cc.sirrus.modernconfig.ui.widget.TextButton;
 import cc.sirrus.modernconfig.ui.widget.ToggleIndicator;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.layout.ILayoutWidget;
@@ -35,7 +38,6 @@ import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.resources.I18n;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -52,12 +54,10 @@ import java.util.Map;
  */
 @SideOnly(Side.CLIENT)
 public final class ModernConfigScreen {
-    private static final int BACKDROP = 0xDC0B1017;
+    private static final int BACKDROP = 0xFF0B1017;
     private static final int HEADER_BG = 0xE6111822;
     private static final int BUTTON_BG = 0xB0000000;
     private static final int BUTTON_HOVER = 0xB8333333;
-    private static final int ACCENT_BG = 0xCC0D6E7A;
-    private static final int ACCENT_HOVER = 0xEE118A99;
 
     private ModernConfigScreen() {}
 
@@ -73,18 +73,16 @@ public final class ModernConfigScreen {
                 draft.put(opt.key(), opt.readFrom(file));
             }
         }
-        ScaledResolution sr = new ScaledResolution(Minecraft.getMinecraft());
-        int panelW = Math.max(320, Math.min(640, sr.getScaledWidth() - 32));
-        int panelH = Math.max(220, Math.min(420, sr.getScaledHeight() - 32));
-
-        ModularPanel panel = ModularPanel.defaultPanel(schema.ownerId() + "_config", panelW, panelH)
-                .background(new Rectangle().color(BACKDROP));
+        ModularPanel panel = new ModularPanel(schema.ownerId() + "_config").full();
+        if (SettingsTheme.sodium()) panel.disableThemeBackground(true).disableHoverThemeBackground(true);
+        else panel.background(new Rectangle().color(BACKDROP));
 
         RootLayout root = new RootLayout(schema, file, draft, onSave, panel, parent);
         root.sizeRel(1f, 1f);
         panel.child(root);
 
         ModularScreen screen = new ModularScreen(schema.ownerId(), panel);
+        if (SettingsTheme.sodium()) screen.useTheme(SettingsTheme.SODIUM);
         screen.openParentOnClose(parent != null);
         screen.pausesGame(pausesGame);
         return screen;
@@ -138,14 +136,19 @@ public final class ModernConfigScreen {
         private final LayerSwitchPill layerSwitch;
         private final OptionsGrid grid;
         private final ScrollablePane scroll;
-        private final TextButton cancelButton;
-        private final TextButton saveButton;
+        private final SettingsActions actions;
+        private final boolean sodium = SettingsTheme.sodium();
+        private SettingsTabs tabs;
+        private ScrollablePane sidebar;
+        private ConfigCategory selected;
+        private final Map<String, Object> baseline = new LinkedHashMap<>();
 
         private RootLayout(ConfigSchema schema, ConfigFile file, Map<String, Object> draft,
                            Runnable onSave, ModularPanel panel, GuiScreen parent) {
             this.schema = schema;
             this.file = file;
             this.draft = draft;
+            baseline.putAll(draft);
             SettingsSearch.query("");
 
             String titleText = localize(schema.titleKey(), humanizeKey(schema.ownerId()) + " Settings");
@@ -175,37 +178,46 @@ public final class ModernConfigScreen {
                 this.layerSwitch = null;
             }
 
-            this.grid = new OptionsGrid(240, 26, 6, true).filterBySearch(true);
+            this.grid = OptionsGrid.settings(sodium);
+            if (sodium && !schema.categories().isEmpty()) {
+                selected = schema.categories().get(0);
+                List<SettingsTabs.Tab> pages = new ArrayList<>();
+                for (ConfigCategory cat : schema.categories()) {
+                    pages.add(new SettingsTabs.Tab(() -> localize(cat.titleKey(), humanizeKey(cat.id())),
+                            () -> selected == cat, () -> select(cat)));
+                }
+                pages.get(0).group(schema.ownerId(), null, null);
+                tabs = new SettingsTabs(pages, y -> {});
+                sidebar = new ScrollablePane(tabs);
+                child(sidebar);
+            }
             populateOptions(schema, draft);
             this.scroll = new ScrollablePane(grid);
 
-            this.cancelButton = new TextButton(() -> localize("gui.cancel", "Cancel"), true)
-                    .background(new Rectangle().color(BUTTON_BG))
-                    .hoverBackground(new Rectangle().color(BUTTON_HOVER))
-                    .onMousePressed(btn -> {
-                        SettingsSearch.query("");
-                        panel.closeIfOpen();
-                        if (parent != null) Minecraft.getMinecraft().displayGuiScreen(parent);
-                        return true;
-                    });
-
-            this.saveButton = new TextButton(() -> localize("gui.done", "Save & Apply"), true)
-                    .background(new Rectangle().color(ACCENT_BG))
-                    .hoverBackground(new Rectangle().color(ACCENT_HOVER))
-                    .onMousePressed(btn -> {
-                        commitDraft(schema, file, draft, onSave);
-                        SettingsSearch.query("");
-                        panel.closeIfOpen();
-                        if (parent != null) Minecraft.getMinecraft().displayGuiScreen(parent);
-                        return true;
-                    });
-
-            child(title);
+            Runnable close = () -> {
+                SettingsSearch.query("");
+                panel.closeIfOpen();
+                if (parent != null) Minecraft.getMinecraft().displayGuiScreen(parent);
+            };
+            Runnable save = () -> commitDraft(schema, file, draft, onSave);
+            this.actions = new SettingsActions(close, () -> {
+                save.run();
+                baseline.putAll(draft);
+                if (sodium != SettingsTheme.sodium()) open(schema, file, onSave, parent, panel.getScreen().doesPauseGame());
+            }, () -> { save.run(); close.run(); }, () -> !baseline.equals(draft));
+            if (sidebar == null) child(title);
             child(searchField);
             if (layerSwitch != null) child(layerSwitch);
             child(scroll);
-            child(cancelButton);
-            child(saveButton);
+            child(actions);
+        }
+
+        private void select(ConfigCategory category) {
+            selected = category;
+            while (!grid.getChildren().isEmpty()) grid.remove(0);
+            populateOptions(schema, draft);
+            scroll.resetScroll();
+            relayoutSubtree(this);
         }
 
         private void reloadDraftFromFile() {
@@ -214,15 +226,19 @@ public final class ModernConfigScreen {
                     draft.put(opt.key(), opt.readFrom(file));
                 }
             }
+            baseline.putAll(draft);
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         private void populateOptions(ConfigSchema schema, Map<String, Object> draft) {
             for (ConfigCategory cat : schema.categories()) {
+                if (selected != null && selected != cat) continue;
                 String catTitle = localize(cat.titleKey(), humanizeKey(cat.id()));
-                grid.add(new SectionDivider(catTitle, 1));
+                if (selected == null) grid.add(new SectionDivider(catTitle, 1));
                 for (ConfigOption<?> opt : cat.options()) {
                     String baseLabel = localize(opt.translationKey(), humanizeKey(opt.key()));
+                    String comment = opt.translationKey() == null || opt.translationKey().isEmpty() ? opt.comment()
+                            : localize(opt.translationKey() + ".tooltip", opt.comment());
                     String displayLabel = opt.requiresRestart() ? baseLabel + " *" : baseLabel;
                     switch (opt.type()) {
                         case BOOLEAN: {
@@ -230,17 +246,17 @@ public final class ModernConfigScreen {
                                     () -> displayLabel,
                                     false,
                                     new ToggleIndicator(() -> Boolean.TRUE.equals(draft.get(opt.key()))));
-                            toggle.background(new Rectangle().color(BUTTON_BG))
-                                    .hoverBackground(new Rectangle().color(BUTTON_HOVER))
-                                    .onMousePressed(btn -> {
+                            if (!sodium) toggle.background(new Rectangle().color(BUTTON_BG))
+                                    .hoverBackground(new Rectangle().color(BUTTON_HOVER));
+                            toggle.onMousePressed(btn -> {
                                         boolean cur = Boolean.TRUE.equals(draft.get(opt.key()));
                                         draft.put(opt.key(), !cur);
                                         return true;
                                     });
-                            if (!opt.comment().isEmpty()) {
-                                toggle.tooltip(t -> t.addLine(opt.comment()));
+                            if (!comment.isEmpty()) {
+                                toggle.tooltip(t -> t.addLine(comment));
                             }
-                            SettingsSearch.register(toggle, () -> displayLabel, opt.key(), opt.comment());
+                            SettingsSearch.register(toggle, () -> displayLabel, opt.key(), comment);
                             grid.add(toggle);
                             break;
                         }
@@ -281,10 +297,10 @@ public final class ModernConfigScreen {
                                                 break;
                                         }
                                     }));
-                            if (!opt.comment().isEmpty()) {
-                                slider.tooltip(t -> t.addLine(opt.comment()));
+                            if (!comment.isEmpty()) {
+                                slider.tooltip(t -> t.addLine(comment));
                             }
-                            SettingsSearch.register(slider, () -> displayLabel, opt.key(), opt.comment());
+                            SettingsSearch.register(slider, () -> displayLabel, opt.key(), comment);
                             grid.add(slider);
                             break;
                         }
@@ -301,14 +317,14 @@ public final class ModernConfigScreen {
                                     selected -> draft.put(opt.key(),
                                             ConfigValueParser.parseEnum(selected, enumCls, (Enum) opt.defaultValue())),
                                     names,
-                                    ModernConfigScreen::humanizeKey,
+                                    value -> localize(opt.translationKey() + "." + value, humanizeKey(value)),
                                     false);
-                            dropdown.background(new Rectangle().color(BUTTON_BG))
+                            if (!sodium) dropdown.background(new Rectangle().color(BUTTON_BG))
                                     .hoverBackground(new Rectangle().color(BUTTON_HOVER));
-                            if (!opt.comment().isEmpty()) {
-                                dropdown.tooltip(t -> t.addLine(opt.comment()));
+                            if (!comment.isEmpty()) {
+                                dropdown.tooltip(t -> t.addLine(comment));
                             }
-                            SettingsSearch.register(dropdown, () -> displayLabel, opt.key(), opt.comment());
+                            SettingsSearch.register(dropdown, () -> displayLabel, opt.key(), comment);
                             grid.add(dropdown);
                             break;
                         }
@@ -323,12 +339,12 @@ public final class ModernConfigScreen {
                                     color -> draft.put(opt.key(), color),
                                     opt.includeAlpha(),
                                     null);
-                            picker.background(new Rectangle().color(BUTTON_BG))
+                            if (!sodium) picker.background(new Rectangle().color(BUTTON_BG))
                                     .hoverBackground(new Rectangle().color(BUTTON_HOVER));
-                            if (!opt.comment().isEmpty()) {
-                                picker.tooltip(t -> t.addLine(opt.comment()));
+                            if (!comment.isEmpty()) {
+                                picker.tooltip(t -> t.addLine(comment));
                             }
-                            SettingsSearch.register(picker, () -> displayLabel, opt.key(), opt.comment());
+                            SettingsSearch.register(picker, () -> displayLabel, opt.key(), comment);
                             grid.add(picker);
                             break;
                         }
@@ -347,10 +363,10 @@ public final class ModernConfigScreen {
                                             str -> draft.put(opt.key(),
                                                     isList ? ConfigValueParser.parseDelimitedList(str) : str)));
                             LabeledTextField labeled = new LabeledTextField(displayLabel, field);
-                            if (!opt.comment().isEmpty()) {
-                                labeled.tooltip(t -> t.addLine(opt.comment()));
+                            if (!comment.isEmpty()) {
+                                labeled.tooltip(t -> t.addLine(comment));
                             }
-                            SettingsSearch.register(labeled, () -> displayLabel, opt.key(), opt.comment());
+                            SettingsSearch.register(labeled, () -> displayLabel, opt.key(), comment);
                             grid.add(labeled);
                             break;
                         }
@@ -390,6 +406,16 @@ public final class ModernConfigScreen {
         public boolean layoutWidgets() {
             int w = getArea().w();
             int h = getArea().h();
+            if (sidebar != null) {
+                SettingsFrame frame = new SettingsFrame(w, h, layerSwitch != null);
+                frame.layout(searchField, layerSwitch, sidebar, tabs.preferredHeight());
+                int inner = frame.viewWidth - 6;
+                scroll.layout(frame.viewX, frame.top + 26, frame.viewWidth, frame.body, inner,
+                        Math.max(frame.body, grid.preferredHeight(inner)));
+                int actionWidth = SettingsActions.preferredWidth(frame.inner);
+                SettingsLayout.place(actions, frame.left + frame.inner - actionWidth, frame.footerY, actionWidth, 20);
+                return true;
+            }
             int headerH = 26;
             int footerH = 32;
             int pad = 10;
@@ -411,11 +437,8 @@ public final class ModernConfigScreen {
             int preferredH = Math.max(contentH, grid.preferredHeight(contentW - 8));
             scroll.layout(pad, headerH + 4, contentW, contentH, Math.max(0, contentW - 8), preferredH);
 
-            int btnW = 96;
-            int btnH = 20;
-            int btnY = Math.max(headerH + 4, h - footerH + 6);
-            SettingsLayout.place(saveButton, Math.max(pad, w - pad - btnW), btnY, btnW, btnH);
-            SettingsLayout.place(cancelButton, Math.max(pad, w - pad - btnW * 2 - 8), btnY, btnW, btnH);
+            int actionWidth = SettingsActions.preferredWidth(contentW);
+            SettingsLayout.place(actions, w - pad - actionWidth, h - footerH + 6, actionWidth, 20);
             return true;
         }
     }
