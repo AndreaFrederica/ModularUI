@@ -335,6 +335,14 @@ public class ModularScreen {
         this.context.onFrameUpdate();
     }
 
+    void updatePointerForInput(int mouseX, int mouseY) {
+        this.context.updateState(mouseX, mouseY, this.context.getPartialTicks());
+        for (ModularPanel panel : this.panelManager.getOpenPanels()) {
+            panel.findHoveredWidgets();
+        }
+        this.context.updateHoveredWidgets();
+    }
+
     /**
      * Draws this screen and all open panels with their whole widget tree.
      * <p>

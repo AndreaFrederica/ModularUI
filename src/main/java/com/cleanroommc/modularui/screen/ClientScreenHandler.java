@@ -127,17 +127,29 @@ public class ClientScreenHandler {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public void onGuiInputHigh(GuiScreenEvent.MouseInputEvent.Pre event) throws IOException {
         defaultContext.updateEventState();
-        if (validateGui(event.getGui())) currentScreen.getContext().updateEventState();
-        if (handleMouseInput(Mouse.getEventButton(), currentScreen, event.getGui())) {
+        GuiScreen gui = event.getGui();
+        boolean hasModularScreen = validateGui(gui);
+        if (hasModularScreen) currentScreen.getContext().updateEventState();
+        int button = Mouse.getEventButton();
+        int wheel = Mouse.getEventDWheel();
+        if (button != -1 || wheel != 0) {
+            Minecraft mc = Minecraft.getMinecraft();
+            // Match GuiScreen.handleMouseInput and hit-test the coordinates of this event.
+            // The last rendered pointer can be a frame behind the click.
+            int x = Mouse.getEventX() * gui.width / Math.max(1, mc.displayWidth);
+            int y = gui.height - Mouse.getEventY() * gui.height / Math.max(1, mc.displayHeight) - 1;
+            OverlayStack.foreach(screen -> screen.updatePointerForInput(x, y), true);
+            if (hasModularScreen) currentScreen.updatePointerForInput(x, y);
+        }
+        if (handleMouseInput(button, currentScreen, gui)) {
             Platform.unFocusRecipeViewer();
             event.setCanceled(true);
             return;
         }
-        int w = Mouse.getEventDWheel();
-        if (w == 0) return;
-        UpOrDown upOrDown = w > 0 ? UpOrDown.UP : UpOrDown.DOWN;
-        validateGui(event.getGui());
-        if (doAction(currentScreen, ms -> ms.onMouseScroll(upOrDown, Math.abs(w), captureInputModifiers()))) {
+        if (wheel == 0) return;
+        UpOrDown upOrDown = wheel > 0 ? UpOrDown.UP : UpOrDown.DOWN;
+        validateGui(gui);
+        if (doAction(currentScreen, ms -> ms.onMouseScroll(upOrDown, Math.abs(wheel), captureInputModifiers()))) {
             event.setCanceled(true);
         }
     }

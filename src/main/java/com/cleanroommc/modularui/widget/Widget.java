@@ -1,5 +1,7 @@
 package com.cleanroommc.modularui.widget;
 
+import com.cleanroommc.modularui.screen.rendering.DepthMode;
+import com.cleanroommc.modularui.screen.rendering.LayerStyle;
 import com.cleanroommc.modularui.api.ITheme;
 import com.cleanroommc.modularui.api.IThemeApi;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
@@ -59,6 +61,32 @@ public class Widget<W extends Widget<W>> extends AbstractWidget implements IPosi
     @Nullable private IValue<?> value;
     @Nullable private String syncKey;
     @Nullable private SyncHandler syncHandler;
+    private DepthMode depthMode = DepthMode.AUTO;
+    private int zIndex;
+    private LayerStyle layer = LayerStyle.NONE;
+
+    @Override public LayerStyle getLayerStyle() { return layer; }
+    public W layer(LayerStyle style) {
+        layer = java.util.Objects.requireNonNull(style);
+        return getThis();
+    }
+    public W opacity(float opacity) { return layer(layer.opacity(opacity)); }
+    public W filter(String filters) { return layer(layer.filter(filters)); }
+    public W isolate(boolean isolate) { return layer(layer.isolate(isolate)); }
+
+    @Override public DepthMode getDepthMode() { return depthMode; }
+    @Override public int getZIndex() { return zIndex; }
+
+    public W depthMode(DepthMode mode) {
+        depthMode = java.util.Objects.requireNonNull(mode);
+        return getThis();
+    }
+
+    public W zIndex(int value) {
+        zIndex = value;
+        return getThis();
+    }
+
     // rendering
     private boolean disableThemeBackground = false;
     private boolean disableHoverThemeBackground = false;

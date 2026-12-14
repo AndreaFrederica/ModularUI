@@ -1,5 +1,7 @@
 package com.cleanroommc.modularui.api.widget;
 
+import com.cleanroommc.modularui.screen.rendering.DepthMode;
+import com.cleanroommc.modularui.screen.rendering.LayerStyle;
 import com.cleanroommc.modularui.api.ITheme;
 import com.cleanroommc.modularui.api.ITreeNode;
 import com.cleanroommc.modularui.api.event.IEventTarget;
@@ -238,6 +240,27 @@ public interface IWidget extends IGuiElement, ITreeNode<IWidget>, INavigationEle
      * Called 20 times per second.
      */
     default void onUpdate() {}
+
+    default DepthMode getDepthMode() { return DepthMode.AUTO; }
+
+    default LayerStyle getLayerStyle() { return LayerStyle.NONE; }
+
+    default int getZIndex() { return 0; }
+
+    /** Stable sibling order for paint and hit testing; never reorder the layout/DOM list. */
+    default List<IWidget> getPaintChildren() {
+        List<IWidget> children = getChildren();
+        if (children.size() < 2) return children;
+        for (IWidget child : children) {
+            if (child.getZIndex() != 0 || child.getDepthMode() == DepthMode.OVERLAY) {
+                List<IWidget> sorted = new java.util.ArrayList<>(children);
+                sorted.sort(java.util.Comparator.comparing((IWidget w) -> w.getDepthMode() == DepthMode.OVERLAY)
+                        .thenComparingInt(IWidget::getZIndex));
+                return sorted;
+            }
+        }
+        return children;
+    }
 
     /**
      * Draws the background of this widget.

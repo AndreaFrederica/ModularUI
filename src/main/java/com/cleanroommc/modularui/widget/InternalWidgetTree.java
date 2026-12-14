@@ -1,5 +1,7 @@
 package com.cleanroommc.modularui.widget;
 
+import com.cleanroommc.modularui.screen.rendering.DepthMode;
+import com.cleanroommc.modularui.screen.rendering.LayerStyle;
 import com.cleanroommc.modularui.api.GuiAxis;
 import com.cleanroommc.modularui.api.layout.IViewport;
 import com.cleanroommc.modularui.api.widget.IWidget;
@@ -56,84 +58,94 @@ class InternalWidgetTree {
             WidgetTree.resizeInternal(parent.resizer(), false);
         }
 
+        context.pushMatrix();
+        try {
+            parent.transform(context);
+            LayerStyle layer = parent.getLayerStyle();
+            DepthMode mode = parent.getDepthMode();
+            if (layer.enabled()) {
+                int w = parent.getArea().w(), h = parent.getArea().h();
+                // A flattened subtree starts a new space even inside a preserve-3d parent.
+                context.drawLayer(layer, 0, 0, w, h, () -> context.drawDepth(
+                        mode == DepthMode.PRESERVE_3D ? DepthMode.ISOLATED_3D : mode, 0, 0, w, h,
+                        () -> drawTransformed(parent, context, ignoreEnabled, drawBackground)));
+                return;
+            }
+            if (mode == DepthMode.AUTO) drawTransformed(parent, context, ignoreEnabled, drawBackground);
+            else context.drawDepth(mode, 0, 0, parent.getArea().w(), parent.getArea().h(),
+                    () -> drawTransformed(parent, context, ignoreEnabled, drawBackground));
+        } finally {
+            context.popMatrix();
+        }
+    }
 
+    private static void drawTransformed(IWidget parent, ModularGuiContext context, boolean ignoreEnabled, boolean drawBackground) {
         float alpha = parent.getPanel().getAlpha();
         IViewport viewport = parent instanceof IViewport ? (IViewport) parent : null;
-
-        // transform stack according to the widget
-        context.pushMatrix();
-        parent.transform(context);
-
         boolean canBeSeen = parent.canBeSeen(context);
 
         if (canBeSeen) {
-            // apply transformations to opengl
             GlStateManager.pushMatrix();
-            context.applyToOpenGl();
-            // draw widget
-            GlStateManager.color(1f, 1f, 1f, alpha);
-            WidgetThemeEntry<?> widgetTheme = parent.getWidgetTheme(parent.getPanel().getTheme());
-            if (drawBackground) parent.drawBackground(context, widgetTheme);
-            parent.draw(context, widgetTheme);
-            parent.drawOverlay(context, widgetTheme);
-
-            if (viewport != null) {
-                // draw viewport without children transformation
-                GlStateManager.color(1f, 1f, 1f, alpha);
-                viewport.preDraw(context, false);
-                GlStateManager.popMatrix();
-                // apply children transformation of the viewport
-                context.pushViewport(viewport, parent.getArea());
-                viewport.transformChildren(context);
-                // apply to opengl and draw with transformation
-                GlStateManager.pushMatrix();
+            try {
                 context.applyToOpenGl();
-                viewport.preDraw(context, true);
+                GlStateManager.color(1f, 1f, 1f, alpha);
+                WidgetThemeEntry<?> theme = parent.getWidgetTheme(parent.getPanel().getTheme());
+                if (drawBackground) parent.drawBackground(context, theme);
+                parent.draw(context, theme);
+                parent.drawOverlay(context, theme);
+                if (viewport != null) {
+                    GlStateManager.color(1f, 1f, 1f, alpha);
+                    viewport.preDraw(context, false);
+                }
+            } finally {
+                GlStateManager.popMatrix();
             }
-            // remove all opengl transformations
-            GlStateManager.popMatrix();
-        } else if (viewport != null) {
-            // only transform stack
-            context.pushViewport(viewport, parent.getArea());
+        }
+        if (viewport == null) {
+            drawChildren(parent, context, ignoreEnabled);
+            return;
+        }
+        context.pushViewport(viewport, parent.getArea());
+        try {
             viewport.transformChildren(context);
+            if (canBeSeen) viewportHook(viewport, context, true, true);
+            try {
+                drawChildren(parent, context, ignoreEnabled);
+            } finally {
+                if (canBeSeen) {
+                    GlStateManager.color(1f, 1f, 1f, alpha);
+                    viewportHook(viewport, context, false, true);
+                }
+            }
+        } finally {
+            context.popViewport(viewport);
+            if (canBeSeen) viewportHook(viewport, context, false, false);
         }
+    }
 
-        // render all children if there are any
-        List<IWidget> children = parent.getChildren();
-        if (!children.isEmpty()) {
-            boolean backgroundSeparate = children.size() > 1;
-            // draw all backgrounds first if we have more than 1 child
-            // the whole reason this exists is because of the hover animation of items with NEA
-            // on hover the item scales up slightly, this causes the amount text to overlap nearby slots, but since the whole slot is drawn
-            // at once the backgrounds might draw on top of the text
-            // for now we'll apply this always without checking for NEA as it might be useful for other things
-            // maybe proper layer customization in the future?
-            if (backgroundSeparate) children.forEach(widget -> drawBackground(widget, context, ignoreEnabled));
-            children.forEach(widget -> drawTree(widget, context, false, !backgroundSeparate));
+    private static void viewportHook(IViewport viewport, ModularGuiContext context, boolean before, boolean transformed) {
+        GlStateManager.pushMatrix();
+        try {
+            context.applyToOpenGl();
+            if (before) viewport.preDraw(context, transformed);
+            else viewport.postDraw(context, transformed);
+        } finally {
+            GlStateManager.popMatrix();
         }
+    }
 
-        if (viewport != null) {
-            if (canBeSeen) {
-                // apply opengl transformations again and draw
-                GlStateManager.color(1f, 1f, 1f, alpha);
-                GlStateManager.pushMatrix();
-                context.applyToOpenGl();
-                viewport.postDraw(context, true);
-                // remove children transformation of this viewport
-                context.popViewport(viewport);
-                GlStateManager.popMatrix();
-                // apply transformation again to opengl and draw
-                GlStateManager.pushMatrix();
-                context.applyToOpenGl();
-                viewport.postDraw(context, false);
-                GlStateManager.popMatrix();
-            } else {
-                // only remove transformation
-                context.popViewport(viewport);
+    private static void drawChildren(IWidget parent, ModularGuiContext context, boolean ignoreEnabled) {
+        List<IWidget> children = parent.getPaintChildren();
+        // Keep NEA's separate background pass only for legacy siblings. An explicit layer paints atomically.
+        boolean separate = children.size() > 1;
+        for (IWidget child : children) {
+            if (child.getLayerStyle().enabled() || child.getZIndex() != 0 || child.getDepthMode() != DepthMode.AUTO) {
+                separate = false;
+                break;
             }
         }
-        // remove all widget transformations
-        context.popMatrix();
+        if (separate) for (IWidget child : children) drawBackground(child, context, ignoreEnabled);
+        for (IWidget child : children) drawTree(child, context, false, !separate);
     }
 
     static void drawBackground(IWidget parent, ModularGuiContext context, boolean ignoreEnabled) {
@@ -141,27 +153,21 @@ class InternalWidgetTree {
 
         float alpha = parent.getPanel().getAlpha();
 
-        // transform stack according to the widget
         context.pushMatrix();
-        parent.transform(context);
-
-        boolean canBeSeen = parent.canBeSeen(context);
-        if (!canBeSeen) {
+        try {
+            parent.transform(context);
+            if (!parent.canBeSeen(context)) return;
+            GlStateManager.pushMatrix();
+            try {
+                context.applyToOpenGl();
+                GlStateManager.color(1f, 1f, 1f, alpha);
+                parent.drawBackground(context, parent.getWidgetTheme(parent.getPanel().getTheme()));
+            } finally {
+                GlStateManager.popMatrix();
+            }
+        } finally {
             context.popMatrix();
-            return;
         }
-
-        // apply transformations to opengl
-        GlStateManager.pushMatrix();
-        context.applyToOpenGl();
-
-        // draw widget
-        GlStateManager.color(1f, 1f, 1f, alpha);
-        WidgetThemeEntry<?> widgetTheme = parent.getWidgetTheme(parent.getPanel().getTheme());
-        parent.drawBackground(context, widgetTheme);
-
-        GlStateManager.popMatrix();
-        context.popMatrix();
     }
 
     static void drawTreeForeground(IWidget parent, ModularGuiContext context) {
@@ -176,7 +182,7 @@ class InternalWidgetTree {
             parent.drawForeground(context);
         }
 
-        List<IWidget> children = parent.getChildren();
+        List<IWidget> children = parent.getPaintChildren();
         if (!children.isEmpty()) {
             if (viewport != null) {
                 context.pushViewport(viewport, parent.getArea());

@@ -412,6 +412,11 @@ public class ModularGuiContext extends GuiContext {
             this.draggable.getElement().onDrag(this.lastButton, this.lastClickTime);
             this.draggable.unapplyMatrix(this);
         }
+        updateHoveredWidgets();
+    }
+
+    @ApiStatus.Internal
+    public void updateHoveredWidgets() {
         List<LocatedWidget> rawBelowMouse = this.screen.getPanelManager().getAllHoveredWidgetsList(false);
         List<LocatedWidget> newBelowMouse = filterPointerEvents(rawBelowMouse);
         if (!newBelowMouse.isEmpty()) {

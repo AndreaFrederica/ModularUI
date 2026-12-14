@@ -1,5 +1,7 @@
 package com.cleanroommc.modularui.style;
 
+import com.cleanroommc.modularui.screen.rendering.DepthMode;
+import com.cleanroommc.modularui.screen.rendering.LayerStyle;
 import com.cleanroommc.modularui.api.dom.MuiElement;
 import com.cleanroommc.modularui.api.navigation.NavigationInfo;
 import com.cleanroommc.modularui.drawable.DrawableSerialization;
@@ -48,6 +50,34 @@ public final class MuiStyleApplier {
         baseline.restore(widget);
         this.computed.put(element, style);
 
+        JsonElement isolation = style.get("isolation");
+        if (isolation != null && isolation.isJsonPrimitive()) {
+            String mode = isolation.getAsString().trim();
+            if (mode.equals("isolate") || mode.equals("auto")) widget.isolate(mode.equals("isolate"));
+        }
+        JsonElement opacity = style.get("opacity");
+        if (opacity != null && opacity.isJsonPrimitive()) {
+            String raw = opacity.getAsString().trim();
+            try {
+                widget.opacity(raw.endsWith("%") ? Float.parseFloat(raw.substring(0, raw.length() - 1)) / 100 : Float.parseFloat(raw));
+            } catch (IllegalArgumentException ignored) { }
+        }
+        JsonElement filter = style.get("filter");
+        if (filter != null && filter.isJsonPrimitive()) {
+            try { widget.filter(filter.getAsString()); }
+            catch (IllegalArgumentException ignored) { }
+        }
+        JsonElement depth = style.get("depth-context");
+        if (depth != null && depth.isJsonPrimitive()) {
+            try {
+                widget.depthMode(DepthMode.valueOf(depth.getAsString().trim().toUpperCase(Locale.ROOT).replace('-', '_')));
+            } catch (IllegalArgumentException ignored) { }
+        }
+        JsonElement z = style.get("z-index");
+        if (z != null && z.isJsonPrimitive()) {
+            try { widget.zIndex(Integer.parseInt(z.getAsString().trim())); }
+            catch (NumberFormatException ignored) { }
+        }
         JsonElement enabled = style.get("enabled");
         JsonElement visibility = style.get("visibility");
         if (enabled != null || visibility != null) {
@@ -375,6 +405,9 @@ public final class MuiStyleApplier {
     }
 
     private static final class Baseline {
+        private final LayerStyle layer;
+        private final DepthMode depth;
+        private final int z;
         private final boolean enabled;
         private final IDrawable background;
         private final IDrawable overlay;
@@ -407,6 +440,9 @@ public final class MuiStyleApplier {
         private final ProgressWidget.Direction progressDirection;
 
         private Baseline(Widget<?> widget) {
+            this.layer = widget.getLayerStyle();
+            this.depth = widget.getDepthMode();
+            this.z = widget.getZIndex();
             this.enabled = widget.isEnabled();
             this.background = widget.getBackground();
             this.overlay = widget.getOverlay();
@@ -480,6 +516,7 @@ public final class MuiStyleApplier {
         static Baseline capture(Widget<?> widget) { return new Baseline(widget); }
 
         void restore(Widget<?> widget) {
+            widget.layer(this.layer).depthMode(this.depth).zIndex(this.z);
             widget.setEnabled(this.enabled);
             if (widget instanceof AbstractWidget) {
                 ((AbstractWidget) widget).setNavigationInfo(this.navigationOverride);

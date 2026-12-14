@@ -1,5 +1,7 @@
 package com.cleanroommc.modularui.screen.viewport;
 
+import com.cleanroommc.modularui.screen.rendering.DepthMode;
+import com.cleanroommc.modularui.screen.rendering.LayerStyle;
 import com.cleanroommc.modularui.api.GuiAxis;
 import com.cleanroommc.modularui.api.MCHelper;
 import com.cleanroommc.modularui.api.drawable.IDrawable;
@@ -26,6 +28,19 @@ public class GuiContext extends GuiViewportStack {
 
     public static GuiContext getDefault() {
         return ClientScreenHandler.getBestContext();
+    }
+
+    /** Draw in local GUI coordinates; clip to the intersection with any outer scene. */
+    public void draw3D(int x, int y, int width, int height, Runnable paint) {
+        drawDepth(DepthMode.ISOLATED_3D, x, y, width, height, paint);
+    }
+
+    public void drawDepth(DepthMode mode, int x, int y, int width, int height, Runnable paint) {
+        com.cleanroommc.modularui.screen.rendering.DepthContext.draw(this, mode, x, y, width, height, paint);
+    }
+
+    public void drawLayer(LayerStyle style, int x, int y, int w, int h, Runnable paint) {
+        com.cleanroommc.modularui.screen.rendering.LayerCompositor.draw(this, style, x, y, w, h, paint);
     }
 
     private final Area screenArea = new Area();

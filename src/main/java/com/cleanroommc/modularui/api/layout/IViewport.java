@@ -64,7 +64,7 @@ public interface IViewport extends IWidget {
     default void postDraw(ModularGuiContext context, boolean transformed) {}
 
     static void getChildrenAt(IWidget parent, IViewportStack stack, HoveredWidgetList widgetList, int x, int y) {
-        for (IWidget child : parent.getChildren()) {
+        for (IWidget child : parent.getPaintChildren()) {
             if (!child.isEnabled()) {
                 continue;
             }

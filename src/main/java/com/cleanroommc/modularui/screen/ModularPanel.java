@@ -217,7 +217,7 @@ public class ModularPanel extends ParentWidget<ModularPanel> implements IViewpor
         }
     }
 
-    private void findHoveredWidgets() {
+    void findHoveredWidgets() {
         this.hovering.clear();
         if (!isEnabled()) {
             return;

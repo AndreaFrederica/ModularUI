@@ -70,6 +70,12 @@ public class Platform {
         GlStateManager.disableTexture2D();
         GlStateManager.enableBlend();
         GlStateManager.disableAlpha();
+        if (com.cleanroommc.modularui.screen.rendering.LayerCompositor.capturing()) setupLayerBlend();
+    }
+
+    private static void setupLayerBlend() {
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
     }
 
     public static void setupDrawTex(ResourceLocation texture) {
@@ -93,7 +99,9 @@ public class Platform {
     public static void setupDrawTex(boolean withBlend) {
         GlStateManager.enableTexture2D();
         GlStateManager.enableAlpha();
-        if (withBlend) {
+        if (com.cleanroommc.modularui.screen.rendering.LayerCompositor.capturing()) {
+            setupLayerBlend();
+        } else if (withBlend) {
             GlStateManager.enableBlend();
         } else {
             GlStateManager.disableBlend();
@@ -105,6 +113,11 @@ public class Platform {
     }
 
     public static void setupDrawGradient(GlStateManager.SourceFactor srcFactor, GlStateManager.DestFactor destFactor, GlStateManager.SourceFactor srcFactorAlpha, GlStateManager.DestFactor destFactorAlpha) {
+        if (com.cleanroommc.modularui.screen.rendering.LayerCompositor.capturing()
+                && srcFactor == GlStateManager.SourceFactor.SRC_ALPHA && destFactor == GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA) {
+            destFactorAlpha = GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA;
+            srcFactorAlpha = GlStateManager.SourceFactor.ONE;
+        }
         GlStateManager.tryBlendFuncSeparate(srcFactor, destFactor, srcFactorAlpha, destFactorAlpha);
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
     }
