@@ -1,0 +1,268 @@
+package cc.sirrus.muiextra;
+
+import MUI.screen.ModularScreen;
+import MUI.value.sync.ModularSyncManager;
+import MUI.value.sync.PanelSyncManager;
+import cc.sirrus.modernconfig.api.*;
+import cc.sirrus.modernconfig.schema.*;
+import cc.sirrus.modernconfig.ui.screen.ModernConfigScreen;
+import cc.sirrus.modernconfig.ui.widget.CycleButton;
+import MUI.api.widget.IWidget;
+import MUI.widgets.ButtonWidget;
+import MUI.factory.ClientGUI;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** Opt-in integration check, run on the client thread after startup. */
+final class ClientProbe {
+    private enum Mode { FIRST, SECOND }
+    private static ConfigFile file;
+    private static ModernConfigScreen form;
+    private static Path directory;
+    private static boolean saved;
+    private static boolean applied;
+    private static PanelXml layout;
+    private static int events;
+    private static final Map<String,String> fields = new HashMap<>();
+    private static ConfigFile load() {
+        return ModernConfigApi.builder("muiextraqa").directory(directory).fileName("demo.toml").open();
+    }
+    private static int ticks;
+    private static ModularScreen screen;
+    private static boolean stopped;
+    private static void report(String value) throws java.io.IOException {
+        Files.write(Paths.get("muiextra-qa.log"), Collections.singletonList(value), StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+    private static final boolean ENABLED = Boolean.getBoolean("muiextra.qa") || Files.exists(Paths.get("muiextra-qa.enabled"));
+    private static Object current() throws ReflectiveOperationException {
+        return ModularScreen.class.getMethod("getCurrent").invoke(null);
+    }
+    private static void assertSame(Object expected, Object actual) {
+        if (expected != actual) throw new AssertionError("document channel identity");
+    }
+    private static void checkChannel() {
+        PANEL_ASSERTIONS
+    }
+    private static void checkProtocol(Object player) throws Exception {
+        DocumentSyncLimits limits = DocumentSyncLimits.DEFAULT;
+        PanelSyncManager manager = new PanelSyncManager(new ModularSyncManager(true),true);
+        MuiProtocolPlan plan = MuiProtocolPlan.builder("extra:qa",1).handler("documents","channel",1).action("refresh","refresh",1).build();
+        MuiProtocolTemplate template = new MuiProtocolTemplate(plan,new MuiProtocolTypeRegistry()
+                .registerHandler("channel",1,(ctx,entry) -> DocumentSyncHandler.client(limits))
+                .registerAction("refresh",1,(ctx,entry) -> new MuiProtocolAction(true,true,buf -> {})));
+        MUI.screen.UISettings settings = new MUI.screen.UISettings();
+        MuiProtocolInstallation installed = template.install((MUI.factory.GuiData)MUI.factory.GuiData.class.getConstructors()[0].newInstance(player),settings,manager);
+        assertSame(installed.getHandler("documents",0),manager.findSyncHandlerNullable("documents",0));
+        if (!installed.isComplete() || !installed.getContract().matches(template.getContract()) || installed.entries().size()!=2)
+            throw new AssertionError("template installation");
+        installed.verifyContainerSlots(Collections.emptyList());
+    }
+    private static String pending;
+    static void render() {
+        if (pending == null || !ENABLED || stopped) return;
+        String name = pending;
+        pending = null;
+        try {
+            if (current() != (name.equals("settings") ? form.screen : screen)) throw new AssertionError("unexpected screen");
+            Class<?> gl = Class.forName("org.lwjgl.opengl.GL11");
+            java.nio.IntBuffer viewport = java.nio.ByteBuffer.allocateDirect(64).order(java.nio.ByteOrder.nativeOrder()).asIntBuffer();
+            gl.getMethod("GET_INTS",int.class,java.nio.IntBuffer.class).invoke(null,2978,viewport);
+            int w=viewport.get(2),h=viewport.get(3);
+            if (w<=0 || h<=0 || (long)w*h>16777216) throw new AssertionError("invalid framebuffer");
+            java.nio.ByteBuffer pixels = java.nio.ByteBuffer.allocateDirect(w*h*4);
+            gl.getMethod("glReadPixels",int.class,int.class,int.class,int.class,int.class,int.class,java.nio.ByteBuffer.class)
+                    .invoke(null,0,0,w,h,6408,5121,pixels);
+            java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for(int y=0;y<h;y++) for(int x=0;x<w;x++) image.setRGB(x,h-y-1,pixels.getInt((y*w+x)*4)>>>8);
+            javax.imageio.ImageIO.write(image,"png",new java.io.File("muiextra-"+name+".png"));
+            report("CAPTURE " + name + " " + w+"x"+h);
+        } catch(Throwable failure) {
+            try { report("FAIL capture " + failure); } catch(java.io.IOException ignored) {}
+        }
+    }
+    static void tick() {
+        if (stopped || !ENABLED) return;
+        try {
+            ++ticks;
+            if (ticks==205) pending="demo";
+            if (ticks==435) pending="settings";
+            if (ticks==705) pending="gallery";
+            if (ticks == 150 || ticks == 260) {
+                report("opening " + ticks);
+                screen = ExtraPanels.openDemo();
+            } else if (ticks == 220 || ticks == 330) {
+                if (screen != current()) throw new AssertionError("screen not current");
+                IWidget panel = (IWidget) ModularScreen.class.getMethod("getMainPanel").invoke(screen);
+                if (!panel.isValid() || panel.getArea().width != 180 || panel.getArea().height != 80)
+                    throw new AssertionError("invalid layout " + panel.getArea());
+                ButtonWidget close = null;
+                for (IWidget child : panel.getChildren()) {
+                    report(child.getClass().getName() + " " + child.getArea());
+                    if (child instanceof ButtonWidget) close = (ButtonWidget) child;
+                }
+                if (close == null || !close.isEnabled() || !close.isValid()) throw new AssertionError("missing close button");
+                close.onMousePressed(0);
+            } else if (ticks == 250 || ticks == 360) {
+                if (screen == current()) throw new AssertionError("close failed");
+                report("CLOSED " + ticks);
+                screen = null;
+                if (ticks == 360) {
+                    report("PASS demo");
+                }
+            }
+            if (ticks == 365) {
+                String xml = "<panel id='form' width='200' height='80'><column><label text='Name'/>"
+                        + "<row><text-field id='name' value='Extra'/><button action='apply'/></row></column></panel>";
+                layout = PanelXml.read(new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+                layout.root.addEventListener(ActionEvent.ACTION, event -> events++);
+                screen = new ModularScreen("modularuiextra", ExtraPanels.create(layout,
+                        Collections.singletonMap("apply", () -> applied = "Extra".equals(fields.get("name"))), fields));
+                ClientGUI.class.getMethod("open", ModularScreen.class).invoke(null, screen);
+            } else if (ticks == 383) {
+                if (screen != current()) throw new AssertionError("form not current");
+                IWidget panel = (IWidget) ModularScreen.class.getMethod("getMainPanel").invoke(screen);
+                IWidget field = panel.getChildren().get(1);
+                ButtonWidget apply = (ButtonWidget)panel.getChildren().get(2);
+                if (field.getArea().y != apply.getArea().y || field.getArea().x + field.getArea().width + 4 != apply.getArea().x)
+                    throw new AssertionError("row layout");
+                NavigationTargetHandle handle = ModularNavigationAccess.capture(screen).getEntries().stream()
+                        .filter(e -> e.getWidget() == apply).findFirst().get().getTargetHandle();
+                if (!handle.hasDomIdentity()) throw new AssertionError("missing node handle");
+                ModularNavigationAccess.perform(screen,handle,NavigationAction.ACTIVATE);
+                if (!applied || events != 1) throw new AssertionError("form callback " + events);
+                layout.controls.get(2).node.remove();
+                if (ModularNavigationAccess.perform(screen,handle,NavigationAction.ACTIVATE) != NavigationActionResult.STALE)
+                    throw new AssertionError("detached button");
+                layout.close();
+                layout = null;
+                report("PASS DOM dispatch + stale handle");
+                ClientGUI.close();
+                screen = null;
+                report("PASS nested form");
+            }
+            if (ticks == 390) {
+                directory = Files.createTempDirectory("muiextra-qa-");
+                file = load();
+                ConfigSchema.CategoryBuilder options = ConfigSchema.builder("muiextraqa", "Settings").category("general", "General");
+                options.boolOption("active", false, "", "Active", false);
+                options.intOption("count", 12, 0, 100, "", "Count", false);
+                options.colorOption("tint",0xff227777,true,"","Tint",false);
+                options.enumOption("mode", Mode.class, Mode.FIRST,"","Mode",false);
+                for (int index = 0; index < 96; ++index) options.boolOption("opt"+index, false, "", "Option "+index, false);
+                form = new ModernConfigScreen(options.endCategory().build(), file, () -> saved = true);
+                form.open();
+            } else if (ticks == 445) {
+                if (current() != form.screen) throw new AssertionError("settings not current");
+                List<IWidget> children = form.grid.getChildren();
+                report("settings " + children.size() + " " + form.grid.getArea());
+                if (!children.get(1).isEnabled() || children.get(100).isEnabled()) throw new AssertionError("initial window");
+                CycleButton toggle = (CycleButton) children.get(1);
+                NavigationTreeView tree = ModularNavigationAccess.capture(form.screen);
+                NavigationTreeEntry entry = tree.getEntries().stream().filter(e -> e.getWidget() == toggle).findFirst().get();
+                report("nav " + entry.getPath()+" visible="+entry.getGeometry().isVisible());
+                if (!FocusGate.allows(entry.getGeometry()) || !ModularNavigationAccess.perform(form.screen,entry.getPath(),NavigationAction.ACTIVATE).isChanged()) throw new AssertionError("navigation");
+                if (ModularNavigationAccess.perform(form.screen,"missing",NavigationAction.ACTIVATE) != NavigationActionResult.STALE) throw new AssertionError("stale");
+                if (!"true".equals(form.draft.get("active"))) throw new AssertionError("toggle action");
+                IWidget slider = children.get(2).getChildren().get(1);
+                NavigationTreeEntry number = tree.getEntries().stream().filter(e -> e.getWidget() == slider).findFirst().get();
+                if (!ModularNavigationAccess.perform(form.screen,number.getPath(),NavigationAction.INCREMENT).isChanged()
+                        || !"13".equals(form.draft.get("count"))) throw new AssertionError("slider " + form.draft.get("count"));
+                form.search("Option 95");
+            } else if (ticks == 455) {
+                if (!form.grid.getChildren().get(100).isEnabled() || form.grid.getChildren().get(1).isEnabled())
+                    throw new AssertionError("search window");
+                form.search("no matches here");
+                if (form.grid.preferredHeight(270) != 0) throw new AssertionError("empty search");
+                form.search("");
+                report("PASS search + slider");
+            } else if (ticks == 466) {
+                form.pane.restoreScrollOnce(900);
+            } else if (ticks == 490) {
+                report("scroll " + form.pane.getScrollY());
+                if (form.grid.getChildren().get(1).isEnabled() || !form.grid.getChildren().get(38).isEnabled()) throw new AssertionError("scroll window");
+                if (!ModularNavigationAccess.reveal(form.screen, form.grid.getChildren().get(1))) throw new AssertionError("reveal");
+            } else if (ticks == 510) {
+                if (!form.grid.getChildren().get(1).isEnabled() || form.pane.getScrollY() > 30) throw new AssertionError("reveal position " + form.pane.getScrollY());
+                report("revealed " + form.pane.getScrollY());
+                form.search("Tint");
+            } else if (ticks == 525) {
+                ((ButtonWidget)form.grid.getChildren().get(3)).onMousePressed(0);
+            } else if (ticks == 560) {
+                MUI.widgets.ColorPickerDialog dialog = (MUI.widgets.ColorPickerDialog)NavigationBridge.panels(form.screen).getTopMostPanel();
+                dialog.closeWith(0xff113355);
+            } else if (ticks == 585) {
+                if (!"#FF113355".equalsIgnoreCase(form.draft.get("tint"))) throw new AssertionError("color " + form.draft.get("tint"));
+                form.search("Mode");
+            } else if (ticks == 600) {
+                ((cc.sirrus.modernconfig.ui.widget.OptionDropdown)form.grid.getChildren().get(4)).openMenu(false);
+            } else if (ticks == 625) {
+                cc.sirrus.modernconfig.ui.widget.OptionDropdown menu = (cc.sirrus.modernconfig.ui.widget.OptionDropdown)form.grid.getChildren().get(4);
+                if (!menu.isOpen()) throw new AssertionError("menu closed");
+                ((ButtonWidget)menu.optionsList().getChildren().get(1)).onMousePressed(0);
+            } else if (ticks == 650) {
+                if (!"SECOND".equals(form.draft.get("mode"))) throw new AssertionError("dropdown");
+                report("PASS picker + dropdown");
+                form.save.onMousePressed(0);
+            } else if (ticks == 670) {
+                if (!saved || current() == form.screen) throw new AssertionError("save or close failed");
+                file.close();
+                try (ConfigFile check = load()) {
+                    if (check.getInt("count",0,0,100)!=13 || check.getColor("tint",0)!=0xff113355 || check.getEnum("mode",Mode.class,Mode.FIRST)!=Mode.SECOND || !check.getBoolean("active", false)) throw new AssertionError("reload failed");
+                }
+                form = null;
+                file = null;
+                report("PASS config + virtualization");
+                checkChannel();
+                report("PASS document channel");
+                String controls = "<panel id='widgets' width='220' height='172'><scroll height='148'><grid columns='2'>"
+                        + "<slider id='amount' value='23' min='0' max='100'/><progress value='0.5'/>"
+                        + "<toggle/><cycle-button states='3'/><scrolling-text text='Scroll'/><text-editor height='42'/>"
+                        + "<label text='Bottom' shadow='true' scale='1'/><button action='close'/><code-editor height='30'/></grid></scroll></panel>";
+                layout = PanelXml.read(new java.io.ByteArrayInputStream(controls.getBytes(StandardCharsets.UTF_8)));
+                screen = new ModularScreen("modularuiextra",ExtraPanels.create(layout,Collections.emptyMap(),fields));
+                ClientGUI.class.getMethod("open",ModularScreen.class).invoke(null,screen);
+            } else if (ticks == 720) {
+                if (screen != current()) throw new AssertionError("widget gallery not current");
+                IWidget panel = (IWidget)ModularScreen.class.getMethod("getMainPanel").invoke(screen);
+                List<IWidget> items = panel.getChildren().get(0).getChildren().get(0).getChildren();
+                if (items.size() != 9) throw new AssertionError("widget count " + items.size());
+                for (IWidget item : items) {
+                    report(item.getClass().getSimpleName()+" "+item.getArea());
+                    if (!item.isValid() || item.getArea().width <= 0) throw new AssertionError("invalid widget");
+                }
+                ((MUI.widgets.SliderWidget)items.get(0)).setValue(42,true);
+                if (Double.parseDouble(fields.get("amount")) != 42) throw new AssertionError("slider binding");
+                MUI.widgets.ToggleButton toggle = (MUI.widgets.ToggleButton)items.get(2);
+                MUI.widgets.CycleButtonWidget cycle = (MUI.widgets.CycleButtonWidget)items.get(3);
+                boolean selected = toggle.isValueSelected();
+                int previous = cycle.getIntValue().getIntValue();
+                toggle.onMousePressed(0);
+                cycle.onMousePressed(0);
+                if (selected == toggle.isValueSelected() || previous == cycle.getIntValue().getIntValue()) throw new AssertionError("state buttons");
+                ClientGUI.close(); layout.close(); layout = null; screen = null;
+                report("PASS widget gallery");
+                if (!Files.exists(Paths.get("muiextra-world.enabled"))) stopped = true;
+            } else if (ticks == 745) {
+                report("creating QA world");
+                WorldProbe.create();
+            } else if (ticks > 745 && ticks % 40 == 0) {
+                Object player = WorldProbe.player();
+                if (player != null) {
+                    checkProtocol(player);
+                    report("PASS in-world protocol");
+                    stopped = true;
+                } else if (ticks > 4200) throw new AssertionError("world timeout");
+            }
+        } catch (Throwable error) {
+            stopped = true;
+            error.printStackTrace();
+            try {
+                java.io.StringWriter trace = new java.io.StringWriter();
+                error.printStackTrace(new java.io.PrintWriter(trace));
+                report("FAIL " + trace);
+            } catch (java.io.IOException ignored) {}
+        }
+    }
+}

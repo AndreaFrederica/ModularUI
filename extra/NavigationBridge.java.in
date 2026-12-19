@@ -1,0 +1,87 @@
+package cc.sirrus.muiextra;
+
+import MUI.api.widget.IWidget;
+import MUI.api.layout.IViewport;
+import MUI.screen.ModularPanel;
+import MUI.screen.viewport.GuiViewportStack;
+import MUI.screen.viewport.TransformationMatrix;
+import MUI.api.widget.IFocusedWidget;
+import MUI.widgets.ButtonWidget;
+import MUI.widget.AbstractScrollWidget;
+import MUI.screen.ModularScreen;
+import MUI.screen.PanelManager;
+import MUI.screen.viewport.ModularGuiContext;
+import MUI.widget.sizer.Area;
+import java.util.*;
+
+public final class NavigationBridge {
+    private static final Map<IWidget,java.lang.ref.WeakReference<MuiElement>> nodes = new WeakHashMap<>();
+    static void bind(IWidget widget, MuiElement node) {
+        nodes.put(widget,new java.lang.ref.WeakReference<>(node));
+    }
+    static NodeHandle handle(IWidget widget) {
+        java.lang.ref.WeakReference<MuiElement> ref = nodes.get(widget);
+        MuiElement node = ref == null ? null : ref.get();
+        return node != null && node.isAlive() && node.isConnected() ? node.getHandle() : NodeHandle.EMPTY;
+    }
+    static IWidget resolve(ModularScreen screen, NodeHandle handle) {
+        for (NavigationTreeEntry entry : ModularNavigationAccess.capture(screen).getEntries()) {
+            if (entry.getTargetHandle().getNodeHandle().equals(handle)) return entry.getWidget();
+        }
+        return null;
+    }
+    private static final Map<ModularScreen,NavigationBridge> states = new WeakHashMap<>();
+    private List<String> structure = Collections.emptyList();
+    private List<Integer> bounds = Collections.emptyList();
+    private long structureRevision, geometryRevision;
+    static NavigationTreeView view(ModularScreen screen, List<String> roots, List<NavigationTreeEntry> entries, String active) {
+        NavigationBridge state = states.computeIfAbsent(screen, ignored -> new NavigationBridge());
+        List<String> structure = new ArrayList<>();
+        List<Integer> bounds = new ArrayList<>();
+        for (NavigationTreeEntry e : entries) {
+            structure.add(e.getPath()); structure.add(e.getInfo().getLabel());
+            structure.add(e.getInfo().getRole().name()); structure.add(Boolean.toString(e.isEnabled()));
+            structure.add(Integer.toString(System.identityHashCode(e.getWidget())));
+            NavigationGeometry g = e.getGeometry();
+            Collections.addAll(bounds, g.getLeft(),g.getTop(),g.getRight(),g.getBottom(),g.getVisibleLeft(),
+                    g.getVisibleTop(),g.getVisibleRight(),g.getVisibleBottom(),g.isTopPanelInteractive()?1:0);
+        }
+        if (!structure.equals(state.structure)) {state.structure = structure; state.structureRevision++;}
+        if (!bounds.equals(state.bounds)) {state.bounds = bounds; state.geometryRevision++;}
+        return new NavigationTreeView(state.structureRevision,state.geometryRevision,roots,entries,active);
+    }
+    static NavigationInfo info(IWidget widget) {
+        if (widget instanceof INavigationElement) return ((INavigationElement)widget).getNavigationInfo();
+        if (widget instanceof IFocusedWidget) return NavigationInfo.builder(NavigationRole.TEXT_INPUT)
+            .actions(NavigationAction.ACTIVATE,NavigationAction.BEGIN_EDIT,NavigationAction.END_EDIT).build();
+        if (widget instanceof ButtonWidget) return NavigationInfo.builder(NavigationRole.BUTTON)
+            .actions(NavigationAction.ACTIVATE,NavigationAction.SECONDARY).build();
+        if (widget instanceof AbstractScrollWidget) return NavigationInfo.builder(NavigationRole.SCROLL_VIEW)
+            .actions(NavigationAction.SCROLL_UP,NavigationAction.SCROLL_DOWN).build();
+        return NavigationInfo.NONE;
+    }
+    static TransformationMatrix widgetMatrix(IWidget widget) {
+        Deque<IWidget> chain = new ArrayDeque<>();
+        for (IWidget node = widget; node != null; node = node.getParent()) {
+            chain.push(node);
+            if (node instanceof ModularPanel) break;
+        }
+        GuiViewportStack stack = new GuiViewportStack();
+        stack.reset();
+        for (IWidget node : chain) {
+            if (node instanceof IViewport) stack.pushViewport((IViewport) node, node.getArea());
+            else stack.pushMatrix();
+            node.transform(stack);
+            // A viewport moves its contents, its own border stays in place.
+            if (node != widget && node instanceof IViewport) ((IViewport)node).transformChildren(stack);
+        }
+        return stack.peek();
+    }
+    private static Object access(ModularScreen screen, String name) {
+        try { return ModularScreen.class.getMethod(name).invoke(screen); }
+        catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+    }
+    static PanelManager panels(ModularScreen screen) { return (PanelManager)access(screen,"getPanelManager"); }
+    public static Area area(ModularScreen screen) { return (Area)access(screen,"getScreenArea"); }
+    static ModularGuiContext context(ModularScreen screen) { return (ModularGuiContext)access(screen,"getContext"); }
+}

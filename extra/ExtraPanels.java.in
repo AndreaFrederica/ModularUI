@@ -1,0 +1,174 @@
+package cc.sirrus.muiextra;
+
+import MUI.screen.ModularPanel;
+import MUI.widgets.*;
+import MUI.api.drawable.IDrawable;
+import MUI.drawable.Rectangle;
+import MUI.widgets.slot.ItemSlot;
+import MUI.widgets.slot.FluidSlot;
+import MUI.widgets.textfield.TextEditorWidget;
+import MUI.widget.Widget;
+import MUI.widget.ParentWidget;
+import cc.sirrus.modernconfig.ui.widget.BoundSlider;
+import cc.sirrus.modernconfig.ui.widget.DoubleValue;
+import cc.sirrus.modernconfig.ui.widget.ScrollablePane;
+import cc.sirrus.modernconfig.ui.widget.TextButton;
+import MUI.screen.ModularScreen;
+import MUI.factory.ClientGUI;
+import java.io.InputStream;
+import MUI.widgets.textfield.TextFieldWidget;
+import cc.sirrus.modernconfig.ui.widget.StringValue;
+import java.util.*;
+
+public final class ExtraPanels {
+    public static ModularPanel create(PanelXml xml) throws ReflectiveOperationException {
+        return create(xml, Collections.emptyMap(), new HashMap<>());
+    }
+
+    public static ModularPanel create(PanelXml xml, Map<String,Runnable> actions, Map<String,String> fields)
+            throws ReflectiveOperationException {
+        ModularPanel panel = ModularPanel.defaultPanel(xml.id, xml.width, xml.height);
+        NavigationBridge.bind(panel,xml.root);
+        for (PanelXml.Control c : xml.controls) panel.child(build(c,actions,fields));
+        return panel;
+    }
+
+    private static IDrawable caption(String text) throws ReflectiveOperationException {
+        return (IDrawable)Class.forName("TEXT_API").getMethod("str",String.class).invoke(null,text);
+    }
+    private static boolean flag(Map<String,String> a, String key, boolean fallback) {
+        if (!a.containsKey(key)) return fallback;
+        if ("true".equalsIgnoreCase(a.get(key))) return true;
+        if ("false".equalsIgnoreCase(a.get(key))) return false;
+        throw new IllegalArgumentException(key);
+    }
+    private static int positive(Map<String,String> a, String key, int fallback) {
+        int value = Integer.parseInt(a.getOrDefault(key,String.valueOf(fallback)));
+        if (value < 1 || value > 65536) throw new IllegalArgumentException(key);
+        return value;
+    }
+    private static Widget<?> build(PanelXml.Control c, Map<String,Runnable> actions, Map<String,String> fields)
+            throws ReflectiveOperationException {
+        Map<String,String> a = c.node.getAttributes();
+        String key = a.getOrDefault("bind", "").trim();
+        int index = Integer.parseInt(a.getOrDefault("bind-id","0"));
+        Widget<?> widget;
+        switch (c.tag) {
+            case "scroll": case "list": case "category-list": {
+                ParentWidget<?> content = new ParentWidget<>();
+                for (PanelXml.Control child : c.children) content.child(build(child,actions,fields));
+                ScrollablePane pane = new ScrollablePane(content);
+                pane.layout(c.x,c.y,c.width,c.height,Math.max(1,c.width-14),c.contentHeight);
+                widget = pane;
+                break;
+            }
+            case "slot-group": {
+                SlotGroupWidget group = new SlotGroupWidget().slotGroup(Objects.requireNonNull(a.get("slot-group")));
+                for (PanelXml.Control child : c.children) group.child(build(child,actions,fields));
+                widget = group;
+                break;
+            }
+            case "label": {
+                TextWidget text = TextWidget.class.getConstructor(String.class).newInstance(c.text);
+                if (c.color != null) text.color(c.color.intValue());
+                if (a.containsKey("scale")) text.scale(Float.parseFloat(a.get("scale")));
+                if (a.containsKey("shadow")) text.shadow(Boolean.valueOf(flag(a,"shadow",false)));
+                if (a.containsKey("max-width")) text.maxWidth(positive(a,"max-width",c.width));
+                widget = text;
+                break;
+            }
+            case "scrolling-text": {
+                Class<?> type = ScrollingTextWidget.class.getConstructors()[0].getParameterTypes()[0];
+                Object value = Class.forName("TEXT_API").getMethod("str",String.class).invoke(null,c.text);
+                widget = ScrollingTextWidget.class.getConstructor(type).newInstance(value).scrollSpeed(positive(a,"speed",1));
+                break;
+            }
+            case "code-editor": widget = new CodeEditorWidget(); break;
+            case "text-editor": widget = new TextEditorWidget(); break;
+            case "text-field": {
+                TextFieldWidget input = new TextFieldWidget();
+                if (key.isEmpty()) {
+                    fields.putIfAbsent(c.id,c.text);
+                    input.value(new StringValue(() -> fields.get(c.id), value -> fields.put(c.id,value)));
+                }
+                input.setMaxLength(positive(a,"max-length",4096));
+                input.autoUpdateOnChange(flag(a,"update-on-change",false));
+                widget = input;
+                break;
+            }
+            case "slider": case "progress": {
+                double min = Double.parseDouble(a.getOrDefault("min","0"));
+                double max = Double.parseDouble(a.getOrDefault("max","100"));
+                double step = Double.parseDouble(a.getOrDefault("step","1"));
+                String initial = a.getOrDefault("value",Double.toString(min));
+                String id = c.id.isEmpty() ? c.node.getHandle().toString() : c.id;
+                if (key.isEmpty()) fields.putIfAbsent(id,initial);
+                DoubleValue binding = new DoubleValue(() -> Double.parseDouble(fields.get(id)), v -> fields.put(id,v.toString()));
+                if (c.tag.equals("progress")) {
+                    ProgressWidget progress = new ProgressWidget();
+                    if (key.isEmpty()) {
+                        progress.value(binding);
+                        progress.overlay((ctx,x,y,w,h,theme) -> {
+                            new Rectangle().color(0xff344154).draw(ctx,x,y,w,h,theme);
+                            int fill = (int)Math.round(Math.max(0,Math.min(1,binding.getDoubleValue()))*w);
+                            new Rectangle().color(0xff00aeb8).draw(ctx,x,y,fill,h,theme);
+                        });
+                    }
+                    widget = progress;
+                } else if (key.isEmpty()) widget = new BoundSlider(() -> c.text,min,max,step,binding);
+                else widget = new SliderWidget().bounds(min,max);
+                break;
+            }
+            case "toggle": {
+                ToggleButton toggle = new ToggleButton().invertSelected(flag(a,"invert",false));
+                toggle.overlay(false,caption(a.getOrDefault("off","Off")));
+                toggle.overlay(true,caption(a.getOrDefault("on","On")));
+                widget = toggle;
+                break;
+            }
+            case "cycle-button": {
+                int count = positive(a,"states",2);
+                if (count>256) throw new IllegalArgumentException("states");
+                CycleButtonWidget cycle = new CycleButtonWidget().stateCount(count);
+                for(int i=0;i<count;i++) cycle.stateOverlay(i,caption(a.getOrDefault("state-"+i,Integer.toString(i))));
+                widget = cycle;
+                break;
+            }
+            case "item-display": widget = new ItemDisplayWidget().displayAmount(flag(a,"display-amount",false)); break;
+            case "fluid-display": widget = new FluidDisplayWidget().capacity(Integer.parseInt(a.getOrDefault("capacity","0"))).displayAmount(flag(a,"display-amount",true)); break;
+            case "item-slot": case "fluid-slot":
+                if (key.isEmpty()) throw new IllegalArgumentException(c.tag + " requires bind");
+                if (c.tag.equals("item-slot")) widget = new ItemSlot();
+                else widget = new FluidSlot();
+                break;
+            case "button": {
+                Runnable action = "close".equals(c.action) ? ClientGUI::close : actions.get(c.action);
+                if (action == null) throw new IllegalArgumentException("Unknown action " + c.action);
+                TextButton button = new TextButton(() -> c.node.isAlive() ? c.node.getAttributes().getOrDefault("text",c.text) : c.text, true);
+                button.onMousePressed((PRESS_ARGS) -> {
+                    if (mouse != 0 || !c.node.isAlive() || !c.node.isConnected()) return false;
+                    if (c.node.dispatchEvent(new ActionEvent(NavigationAction.ACTIVATE)) && c.node.isConnected()) action.run();
+                    return true;
+                });
+                widget = button;
+                break;
+            }
+            default: throw new IllegalArgumentException(c.tag);
+        }
+        if (!key.isEmpty()) widget.syncHandler(key,index);
+        widget.pos(c.x,c.y);
+        if (!c.tag.equals("label")) widget.size(c.width,c.height);
+        NavigationBridge.bind(widget,c.node);
+        return widget;
+    }
+
+    public static ModularScreen openDemo() throws Exception {
+        try (InputStream in = ExtraPanels.class.getResourceAsStream("/assets/modularuiextra/demo.xml");
+             InputStream css = ExtraPanels.class.getResourceAsStream("/assets/modularuiextra/demo.css")) {
+            ModularScreen screen = new ModularScreen("modularuiextra", create(PanelXml.read(in, MuiCssStylesheetParser.parse(css))));
+            ClientGUI.class.getMethod("open", ModularScreen.class).invoke(null, screen);
+            return screen;
+        }
+    }
+}
+

@@ -1,0 +1,35 @@
+package cc.sirrus.muiextra;
+
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.InputEvent;
+
+@Mod(modid="modularuiextra", name="ModularUI Extra", version="0.1.0",
+     dependencies="required-after:modularui2", acceptableRemoteVersions="*")
+public final class ExtraMod {
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        FMLCommonHandler handler = FMLCommonHandler.instance();
+        if (Boolean.getBoolean("muiextra.demo") && handler.getSide().isClient()) handler.bus().register(this);
+    }
+
+    @SubscribeEvent
+    public void render(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) ClientProbe.render();
+    }
+
+    @SubscribeEvent
+    public void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) ClientProbe.tick();
+    }
+
+    @SubscribeEvent
+    public void key(InputEvent.KeyInputEvent event) throws Exception {
+        Class<?> keyboard = Class.forName("org.lwjgl.input.Keyboard");
+        if ((Integer) keyboard.getMethod("getEventKey").invoke(null) == 66 &&
+                (Boolean) keyboard.getMethod("getEventKeyState").invoke(null)) ExtraPanels.openDemo();
+    }
+}

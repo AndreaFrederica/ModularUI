@@ -1,0 +1,4 @@
+:root { --accent: #21407a; padding: 9px; }
+label { color: #333333; }
+#extra_demo > label.title { color: var(--accent); }
+@media (min-width: 170px) { panel { gap: 5px; } }

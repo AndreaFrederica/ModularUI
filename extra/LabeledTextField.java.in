@@ -1,0 +1,39 @@
+package cc.sirrus.modernconfig.ui.widget;
+
+import MUI.api.layout.ILayoutWidget;
+import MUI.widget.ParentWidget;
+import MUI.widgets.TextWidget;
+import MUI.widgets.textfield.TextFieldWidget;
+import MUI.api.widget.IWidget;
+
+public class LabeledTextField extends ParentWidget<LabeledTextField> implements ILayoutWidget, PreferredHeight {
+    private final TextWidget label;
+    private final IWidget field;
+    public LabeledTextField(String text, IWidget field) { this(() -> text,field); }
+    public LabeledTextField(java.util.function.Supplier<String> text, IWidget field) {
+        this.field = field;
+        try {
+            Class<?> api = Class.forName("TEXT_API");
+            if (api.getSimpleName().equals("IKey")) {
+                label = TextWidget.class.getConstructor(api).newInstance(api.getMethod("dynamic",java.util.function.Supplier.class).invoke(null,text));
+            } else {
+                java.lang.reflect.Method str = api.getMethod("str",String.class);
+                java.util.function.Supplier<Object> display = () -> {
+                    try { return str.invoke(null,text.get()); }
+                    catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+                };
+                label = TextWidget.class.getConstructor(java.util.function.Supplier.class).newInstance(display);
+            }
+        }
+        catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+        child(label);
+        child(field);
+        SettingsSearch.register(this, text, "text", "field");
+    }
+    public int preferredHeight() { return 42; }
+    public boolean layoutWidgets() {
+        SettingsLayout.place(label, 0, 0, getArea().w(), 12);
+        SettingsLayout.place(field, 0, 16, getArea().w(), Math.max(18, getArea().h()-24));
+        return true;
+    }
+}

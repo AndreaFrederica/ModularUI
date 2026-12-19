@@ -1,0 +1,30 @@
+package cc.sirrus.modernconfig.ui.widget;
+
+import MUI.widgets.ButtonWidget;
+import MUI.api.drawable.IDrawable;
+import cc.sirrus.muiextra.*;
+import java.util.function.Supplier;
+
+public class TextButton extends ButtonWidget<TextButton> implements INavigationElement {
+    private final Supplier<String> label;
+    private String previous;
+    private NavigationInfo info;
+    public TextButton(Supplier<String> label, boolean centered) {
+        this.label = label;
+        navigationInfo(NavigationInfo.builder(NavigationRole.BUTTON).label(label)
+                .actions(NavigationAction.ACTIVATE, NavigationAction.SECONDARY).build());
+        SettingsSearch.register(this, label, "button", "action");
+        refreshLabel();
+    }
+    protected void navigationInfo(NavigationInfo info) { this.info = info; }
+    public NavigationInfo getNavigationInfo() { return info; }
+    public void onUpdate() { super.onUpdate(); refreshLabel(); }
+    private void refreshLabel() {
+        String text = label.get();
+        if (java.util.Objects.equals(text, previous)) return;
+        previous = text;
+        try {
+            overlay((IDrawable) Class.forName("TEXT_API").getMethod("str", String.class).invoke(null, text));
+        } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+    }
+}

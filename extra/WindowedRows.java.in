@@ -1,0 +1,33 @@
+package cc.sirrus.muiextra;
+
+import cc.sirrus.modernconfig.ui.widget.VirtualWindow;
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Ordered, non-overlapping rows. Coordinates are in content space. */
+public final class WindowedRows implements VirtualWindow {
+    private static final int DEFAULT_OVERSCAN_PX = 160;
+    private final List<RowSlot> laidOutRows = new ArrayList<>();
+    private int activeFirstRow = -1, activeLastRow = -1;
+    private static final class RowSlot {
+        final int top, bottom;
+        final Consumer<Boolean> callback;
+        RowSlot(int top, int bottom, Consumer<Boolean> callback) {
+            this.top = top;
+            this.bottom = bottom;
+            this.callback = callback;
+        }
+        void setEnabled(boolean enabled) { callback.accept(enabled); }
+    }
+    public void add(int top, int bottom, Consumer<Boolean> callback) {
+        if (top > bottom || (!laidOutRows.isEmpty() && top < laidOutRows.get(laidOutRows.size()-1).bottom))
+            throw new IllegalArgumentException("Unordered rows");
+        callback.accept(false);
+        laidOutRows.add(new RowSlot(top, bottom, callback));
+    }
+    @Override public void updateVisibleWindow(int top, int bottom) {
+        if (bottom <= top) disableActiveRange();
+        else applyVisibleWindow(Math.max(Integer.MIN_VALUE + DEFAULT_OVERSCAN_PX, top), Math.min(Integer.MAX_VALUE - DEFAULT_OVERSCAN_PX, bottom));
+    }
+    // UF_WINDOW_METHODS
+}

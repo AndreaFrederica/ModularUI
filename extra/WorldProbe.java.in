@@ -1,0 +1,42 @@
+package cc.sirrus.muiextra;
+
+import java.lang.reflect.*;
+import java.util.function.Function;
+
+/** Only used with the explicit QA world marker. Never opens an existing save. */
+final class WorldProbe {
+    private static final boolean LEGACY = LEGACY_VALUE;
+    private static Class<?> mc(String name) throws ClassNotFoundException { return Class.forName("net.minecraft."+name); }
+    private static Object client() throws Exception {
+        return mc("client.Minecraft").getMethod(LEGACY ? "func_71410_x" : "m_91087_").invoke(null);
+    }
+    static Object player() throws Exception {
+        Object client = client();
+        return client.getClass().getField(LEGACY ? "field_71439_g" : "f_91074_").get(client);
+    }
+    static void create() throws Exception {
+        if (player()!=null) throw new IllegalStateException("Already in a world");
+        String name="MUIExtra-QA-"+java.util.UUID.randomUUID().toString().substring(0,8);
+        Object client = client();
+        if (LEGACY) {
+            Class<?> settings = mc("world.WorldSettings"), mode=mc("world.WorldSettings$GameType"), type=mc("world.WorldType");
+            Object value = settings.getConstructor(long.class,mode,boolean.class,boolean.class,type).newInstance(
+                    42L,mode.getField("CREATIVE").get(null),false,false,type.getField("field_77138_c").get(null));
+            client.getClass().getMethod("func_71371_a",String.class,String.class,settings).invoke(client,name,name,value);
+        } else {
+            Class<?> settings=mc("world.level.LevelSettings"), mode=mc("world.level.GameType"), difficulty=mc("world.Difficulty"),
+                    rules=mc("world.level.GameRules"), config=mc("world.level.WorldDataConfiguration"), opts=mc("world.level.levelgen.WorldOptions");
+            Object data = settings.getConstructor(String.class,mode,boolean.class,difficulty,boolean.class,rules,config).newInstance(
+                    name,mode.getField("CREATIVE").get(null),false,difficulty.getField("PEACEFUL").get(null),false,
+                    rules.getConstructor().newInstance(),config.getField("f_244649_").get(null));
+            Object flow=client.getClass().getMethod("m_231466_").invoke(client);
+            Method dimensions=mc("world.level.levelgen.presets.WorldPresets").getMethod("m_246552_",mc("core.RegistryAccess"));
+            Function<Object,Object> factory=registry -> {
+                try { return dimensions.invoke(null,registry); }
+                catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+            };
+            flow.getClass().getMethod("m_233157_",String.class,settings,opts,Function.class).invoke(flow,name,data,
+                    opts.getConstructor(long.class,boolean.class,boolean.class).newInstance(42L,false,false),factory);
+        }
+    }
+}

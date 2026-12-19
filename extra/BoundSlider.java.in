@@ -1,0 +1,30 @@
+package cc.sirrus.modernconfig.ui.widget;
+
+import MUI.widgets.SliderWidget;
+import cc.sirrus.muiextra.*;
+import java.util.function.Supplier;
+
+/** Native drag behavior plus the UF semantic stepping contract. */
+public final class BoundSlider extends SliderWidget implements INavigationElement, INavigationActionHandler {
+    private final NavigationInfo info;
+    private final double minimum, maximum, step;
+    public BoundSlider(Supplier<String> label, double min, double max, double step, DoubleValue binding) {
+        if (!Double.isFinite(min) || !Double.isFinite(max) || min >= max || !Double.isFinite(step) || step <= 0)
+            throw new IllegalArgumentException("Invalid slider range");
+        minimum = min; maximum = max; this.step = step;
+        bounds(min,max);
+        value(binding);
+        info = NavigationInfo.builder(NavigationRole.SLIDER).label(label)
+                .actions(NavigationAction.INCREMENT,NavigationAction.DECREMENT)
+                .primaryAxis(NavigationAxis.HORIZONTAL).build();
+    }
+    public NavigationInfo getNavigationInfo() { return info; }
+    public NavigationActionResult onNavigationAction(NavigationAction action) {
+        if (action != NavigationAction.INCREMENT && action != NavigationAction.DECREMENT) return NavigationActionResult.IGNORED;
+        double previous = getSliderValue();
+        double next = Math.max(minimum, Math.min(maximum,previous + (action == NavigationAction.INCREMENT ? step : -step)));
+        if (previous == next) return NavigationActionResult.HANDLED;
+        setValue(next,true);
+        return NavigationActionResult.CHANGED;
+    }
+}

@@ -1,0 +1,101 @@
+package cc.sirrus.modernconfig.ui.screen;
+
+import cc.sirrus.modernconfig.api.ConfigFile;
+import cc.sirrus.modernconfig.schema.*;
+import cc.sirrus.modernconfig.ui.widget.*;
+import cc.sirrus.muiextra.ConfigDraft;
+import MUI.factory.ClientGUI;
+import MUI.screen.ModularPanel;
+import MUI.screen.ModularScreen;
+import MUI.widgets.textfield.TextFieldWidget;
+
+/** Per-screen state; does not close the caller's ConfigFile. */
+public final class ModernConfigScreen {
+    public final OptionsGrid grid = new OptionsGrid(180, 20, 4, true).filterBySearch(true);
+    public final ScrollablePane pane = new ScrollablePane(grid);
+    public final ModularScreen screen;
+    public final ConfigDraft draft;
+    public final TextButton save;
+    private String query = "";
+    public void search(String value) {
+        query = value == null ? "" : value;
+        grid.search(query);
+        pane.getScrollArea().getScrollY().scrollTo(pane.getScrollArea(), 0);
+        pane.layout(8, 31, 284, 137, 270, grid.preferredHeight(270));
+    }
+    private String status = "Save";
+
+    public ModernConfigScreen(ConfigSchema schema, ConfigFile file, Runnable onSave) {
+        draft = new ConfigDraft(schema, file);
+        ModularPanel panel = ModularPanel.defaultPanel(schema.ownerId()+"_config", 300, 204);
+        TextFieldWidget searchBox = new TextFieldWidget();
+        searchBox.setMaxLength(128);
+        searchBox.value(new StringValue(() -> query, this::search));
+        searchBox.pos(8, 7); searchBox.size(210, 18);
+        panel.child(searchBox);
+        TextButton clear = new TextButton(() -> "Clear", true);
+        clear.pos(222, 7); clear.size(70, 18);
+        clear.onMousePressed((PRESS_ARGS) -> { if (mouse != 0) return false; search(""); return true; });
+        panel.child(clear);
+        grid.search("");
+        for (ConfigCategory category : schema.categories()) {
+            grid.add(new SectionDivider(category.titleKey()));
+            for (ConfigOption<?> opt : category.options()) {
+                String key = opt.key();
+                String title = opt.translationKey() == null || opt.translationKey().isEmpty() ? key : opt.translationKey();
+                if (opt.type() == ConfigOptionType.COLOR) {
+                    grid.add(SettingsSearch.register(new ColorPickerButton(key, () -> title+"   "+draft.get(key),
+                            () -> cc.sirrus.modernconfig.core.ConfigValueParser.parseColor(draft.get(key),0),
+                            value -> draft.edit(key,cc.sirrus.modernconfig.core.ConfigValueParser.formatColor(value,opt.includeAlpha())),
+                            opt.includeAlpha(),null), () -> title,key));
+                } else if (opt.type() == ConfigOptionType.ENUM) {
+                    java.util.List<String> names = new java.util.ArrayList<>();
+                    for (Object item : opt.enumClass().getEnumConstants()) names.add(((Enum<?>)item).name());
+                    grid.add(new OptionDropdown(key, () -> title, () -> draft.get(key), value -> draft.edit(key,value),names,v -> v,false));
+                } else if (opt.type() == ConfigOptionType.BOOLEAN) {
+                    grid.add(SettingsSearch.register(new CycleButton(() -> title + "   " + draft.get(key), () -> draft.cycle(key)), () -> title, key));
+                } else if (opt.type() == ConfigOptionType.INT && opt.min() != null && opt.max() != null && opt.min().intValue() < opt.max().intValue()) {
+                    BoundSlider slider = new BoundSlider(() -> title, opt.min().doubleValue(), opt.max().doubleValue(), 1,
+                            new DoubleValue(() -> Double.valueOf(draft.get(key)), value -> draft.edit(key, Long.toString(Math.round(value)))));
+                    grid.add(SettingsSearch.register(new LabeledTextField(() -> title+"   "+draft.get(key), slider), () -> title, key));
+                } else {
+                    TextFieldWidget input = new TextFieldWidget();
+                    input.setMaxLength(4096);
+                    input.value(new StringValue(() -> draft.get(key), value -> draft.edit(key, value)));
+                    grid.add(SettingsSearch.register(new LabeledTextField(title, input), () -> title, key));
+                }
+            }
+        }
+        panel.child(pane);
+        pane.layout(8, 31, 284, 137, 270, grid.preferredHeight(270));
+        save = new TextButton(() -> status, true);
+        save.pos(8, 176); save.size(130, 20);
+        save.onMousePressed((PRESS_ARGS) -> {
+            if (mouse != 0) return false;
+            try { draft.save(); }
+            catch (IllegalArgumentException invalid) { status = "Invalid " + invalid.getMessage(); return true; }
+            if (onSave != null) onSave.run();
+            ClientGUI.close();
+            return true;
+        });
+        panel.child(save);
+        TextButton cancel = new TextButton(() -> "Cancel", true);
+        cancel.pos(218, 176); cancel.size(74, 20);
+        cancel.onMousePressed((PRESS_ARGS) -> {
+            if (mouse != 0) return false;
+            draft.discard(); ClientGUI.close(); return true;
+        });
+        panel.child(cancel);
+        TextButton reset = new TextButton(() -> "Defaults", true);
+        reset.pos(143, 176); reset.size(70, 20);
+        reset.onMousePressed((PRESS_ARGS) -> {
+            if (mouse != 0) return false;
+            draft.defaults(); status = "Save"; return true;
+        });
+        panel.child(reset);
+        screen = new ModularScreen(schema.ownerId(), panel);
+    }
+    public void open() throws ReflectiveOperationException {
+        ClientGUI.class.getMethod("open", ModularScreen.class).invoke(null, screen);
+    }
+}

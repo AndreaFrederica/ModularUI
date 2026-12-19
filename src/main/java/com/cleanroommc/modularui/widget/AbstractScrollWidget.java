@@ -114,12 +114,13 @@ public abstract class AbstractScrollWidget<I extends IWidget, W extends Abstract
         // with the area it is drawn over, no matter where the widget is positioned on the screen.
         // The stack already contains the transformChildren() scroll offset, so remove it again to
         // get back from content coordinates to the viewport coordinates the scrollbar lives in.
-        if (widgets.peek() == this) {
-            int localX = stack.unTransformX(x, y) - getScrollX();
-            int localY = stack.unTransformY(x, y) - getScrollY();
-            if (getScrollArea().isInsideScrollbarArea(localX, localY)) {
-                return;
-            }
+        if (widgets.peek() != this) {
+            return;
+        }
+        int localX = stack.unTransformX(x, y) - getScrollX();
+        int localY = stack.unTransformY(x, y) - getScrollY();
+        if (getScrollArea().isInsideScrollbarArea(localX, localY)) {
+            return;
         }
         IViewport.super.getWidgetsAt(stack, widgets, x, y);
     }
