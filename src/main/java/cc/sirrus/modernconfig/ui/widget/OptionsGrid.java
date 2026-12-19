@@ -5,7 +5,10 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.widget.ParentWidget;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 /** Deterministic responsive grid with fixed-width columns, mixed-height rows, and viewport windowing. */
 public class OptionsGrid extends ParentWidget<OptionsGrid> implements ILayoutWidget, VirtualWindow {
@@ -78,9 +81,19 @@ public class OptionsGrid extends ParentWidget<OptionsGrid> implements ILayoutWid
         boolean previousGuard = updatingVisibility;
         updatingVisibility = true;
         try {
+            // Disabled children still participate in the resize tree. Give filtered
+            // controls a position without reserving a row or changing scroll height.
+            Set<IWidget> included = null;
+            if (matched.size() != getChildren().size()) {
+                included = Collections.newSetFromMap(new IdentityHashMap<>());
+                included.addAll(matched);
+            }
             for (IWidget child : getChildren()) {
                 if (child.isEnabled()) {
                     child.setEnabled(false);
+                }
+                if (included != null && !included.contains(child)) {
+                    SettingsLayout.place(child, 0, 0, laidOutWidth, 0);
                 }
             }
 

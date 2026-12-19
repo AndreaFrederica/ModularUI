@@ -131,7 +131,10 @@ public class SettingsTabs extends ParentWidget<SettingsTabs> implements ILayoutW
                 selectedGroupTop = groupTop;
             }
             buttons.get(i).setEnabled(!hidden);
-            if (hidden) continue;
+            if (hidden) {
+                if (place) SettingsLayout.place(buttons.get(i), 0, y, getArea().w(), 0);
+                continue;
+            }
             if (place) SettingsLayout.place(buttons.get(i), 0, y, getArea().w(), grouped ? 18 : ROW_HEIGHT);
             y += grouped ? 18 : ROW_HEIGHT + GAP;
         }
