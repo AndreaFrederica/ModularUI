@@ -1,15 +1,15 @@
-name: Upload ModularUI UF 3.5.0 to CurseForge
+name: Upload ModularUI UF 3.6.0 to CurseForge
 on: workflow_dispatch
 permissions:
   contents: read
-concurrency: modularui-uf-350
+concurrency: modularui-uf-360
 jobs:
   upload:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        file: [modularui-3.5.0.jar, modularui-3.5.0-otl.jar]
+        file: [modularui-3.6.0.jar, modularui-3.6.0-otl.jar]
     steps:
       - name: Download and verify GitHub release asset
         env:
@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag=v3.5.0
+          tag=v3.6.0
           project=1663175
           digest=$(gh release view "$tag" -R "$repo" --json assets --jq ".assets[] | select(.name==\"$FILE\") | .digest")
           gh release download "$tag" -R "$repo" -p "$FILE"
@@ -31,7 +31,7 @@ jobs:
           files: ${{ matrix.file }}
           name: ${{ matrix.file }}
           version: ${{ env.VERSION }}
-          changelog: ${{ contains(matrix.file, '-otl') && 'Outlands' || 'Cleanroom' }} build for Minecraft 1.12.2.
+          changelog: ${{ contains(matrix.file, '-otl') && 'Outlands' || 'Cleanroom' }} build for Minecraft 1.12.2. Automatically detects server support and uses Forge ItemStack counts on servers without ModularUI.
           version-type: release
           loaders: forge
           game-versions: 1.12.2
