@@ -1,5 +1,13 @@
 # ModularUI
 
+## Automatic client compatibility (UF)
+
+The client watches Forge's channel registration on each connection. Servers
+advertising the modularui channel and local worlds use ModularUI networking.
+Otherwise the client keeps Forge's byte count for ItemStacks and skips ModularUI
+requests. No launch flag or restart is needed when switching servers. Other
+mods' own packet changes (including AE2 and StackUp) are unaffected.
+
 ## What is ModularUI?
 ModularUI is a library for Minecraft aiming to make GUI's much easier.
 

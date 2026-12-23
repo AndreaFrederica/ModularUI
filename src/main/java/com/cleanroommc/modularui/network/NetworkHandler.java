@@ -51,7 +51,7 @@ public class NetworkHandler {
     }
 
     public static void sendToServer(IPacket packet) {
-        CHANNEL.sendToServer(packet);
+        if (ServerCompatibility.enabled()) CHANNEL.sendToServer(packet);
     }
 
     public static void sendToWorld(IPacket packet, World world) {

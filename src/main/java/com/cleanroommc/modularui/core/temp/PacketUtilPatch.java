@@ -19,6 +19,8 @@
 
 package com.cleanroommc.modularui.core.temp;
 
+import com.cleanroommc.modularui.network.ServerCompatibility;
+
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -42,7 +44,7 @@ public class PacketUtilPatch extends PacketBuffer {
             buffer.writeShort(-1);
         } else {
             buffer.writeShort(Item.getIdFromItem(stack.getItem()));
-            if (stack.getCount() >= 0 && stack.getCount() <= 64) {
+            if (!ServerCompatibility.enabled() || (stack.getCount() >= 0 && stack.getCount() <= 64)) {
                 buffer.writeByte(stack.getCount());
             } else {
                 buffer.writeByte(-42);

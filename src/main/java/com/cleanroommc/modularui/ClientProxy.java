@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.holoui.HoloScreenEntity;
 import com.cleanroommc.modularui.holoui.ScreenEntityRender;
 import com.cleanroommc.modularui.keybind.KeyBindHandler;
 import com.cleanroommc.modularui.network.ModularNetwork;
+import com.cleanroommc.modularui.network.ServerCompatibility;
 import com.cleanroommc.modularui.screen.ClientScreenHandler;
 import com.cleanroommc.modularui.test.TestItem;
 import com.cleanroommc.modularui.theme.ThemeManager;
@@ -60,6 +61,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
+        MinecraftForge.EVENT_BUS.register(new ServerCompatibility());
 
         MinecraftForge.EVENT_BUS.register(new ClientScreenHandler());
         MinecraftForge.EVENT_BUS.register(KeyBindHandler.class);
